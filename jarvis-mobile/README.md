@@ -30,19 +30,39 @@ npm start
 
 Le serveur affiche son adresse. Ouvre-la dans un navigateur, entre le code d'accès.
 
+## Essayer tout de suite depuis le Mac
+
+Deux minutes, sans compte ni déploiement :
+
+```bash
+npm start
+```
+
+Dans un second terminal, ouvre un tunnel public (une fois : `brew install cloudflared`) :
+
+```bash
+cloudflared tunnel --url http://localhost:8787
+```
+
+Il affiche une adresse en `https://…trycloudflare.com`. Ouvre-la sur l'iPhone, entre le code d'accès.
+Le tunnel s'arrête quand tu fermes le terminal : c'est fait pour essayer, pas pour durer.
+
 ## Mettre en ligne
 
 Le téléphone doit joindre le serveur, donc il faut une adresse publique en HTTPS. Trois voies, de la plus simple à la plus autonome :
 
 | Voie | Pour qui | En deux mots |
 |---|---|---|
-| Railway, Render ou Fly | le plus simple | Connecte le dépôt, dossier racine `jarvis-mobile`, commande `npm start`, ajoute les variables du fichier `.env`. Prends une offre avec disque persistant, sinon l'agenda repart à zéro à chaque redéploiement. |
+| Render | le plus simple | Le dépôt contient `render.yaml` : « New », « Blueprint », choisis le dépôt, Render lit tout seul le dossier, la commande, le disque et la liste des variables à renseigner. |
+| Railway | aussi simple | « New project », « Deploy from GitHub », dossier racine `jarvis-mobile`, puis ajoute un volume monté sur `/data` et la variable `JARVIS_DATA_DIR=/data`. Le fichier `railway.json` donne déjà la commande et la vérification de santé. |
 | Un petit serveur à toi | contrôle total | `npm install`, `npm start`, et un reverse proxy en HTTPS devant. |
 | Ton Mac | essai rapide | `npm start`, puis un tunnel (`cloudflared tunnel --url http://localhost:8787`) pour obtenir une adresse publique le temps d'un test. |
 
 Le dossier `data/` contient l'agenda. C'est lui qu'il faut conserver entre deux déploiements.
 
-Vercel ne convient pas tel quel : ses fonctions n'ont pas de disque persistant.
+Un `Dockerfile` est également fourni, pour Fly ou tout hébergeur qui prend des conteneurs. Il monte les données sur `/data`.
+
+Vercel ne convient pas tel quel : ses fonctions n'ont pas de disque persistant, donc l'agenda disparaîtrait à chaque déploiement.
 
 ## Sur l'iPhone
 

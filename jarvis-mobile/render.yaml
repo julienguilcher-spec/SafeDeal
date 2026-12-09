@@ -1,0 +1,40 @@
+# Déploiement Render : « New », « Blueprint », puis choisir ce dépôt.
+# Les variables marquées sync: false sont demandées au moment du déploiement.
+services:
+  - type: web
+    name: jarvis
+    runtime: node
+    rootDir: jarvis-mobile
+    plan: starter            # un disque persistant exige au moins ce niveau
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/sante
+    disk:
+      name: jarvis-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: JARVIS_DATA_DIR
+        value: /var/data
+      - key: JARVIS_TIMEZONE
+        value: Europe/Paris
+      - key: JARVIS_ACCESS_CODE
+        sync: false
+      - key: JARVIS_CALENDAR_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: JARVIS_MODEL
+        value: claude-opus-5-5
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: MAIL_DEFAULT_TO
+        sync: false
