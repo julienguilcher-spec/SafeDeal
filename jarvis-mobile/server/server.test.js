@@ -309,3 +309,41 @@ test("un serveur d'envoi injoignable rend une erreur, pas une coupure", async ()
   assert.match((await res.json()).erreur, /Connexion refusée/);
   assert.equal((await (await call('/api/sante')).json()).ok, true, 'le serveur répond toujours');
 });
+
+/* Les essais précédents retirent la clé : on la remet pour ce qui suit. */
+const avecCle = () => { process.env.ANTHROPIC_API_KEY = 'sk-ant-faux'; process.env.ANTHROPIC_BASE_URL = fakeURL; };
+
+test("une image jointe part bien vers Claude, en bloc image avant le texte", async () => {
+  avecCle();
+  scenario = 'texte';
+  /* Un GIF 1×1 valide, le plus petit contenu d'image possible. */
+  const gif = 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  const out = await (await call('/api/chat', auth({ method: 'POST', body: JSON.stringify({ message: 'Que vois-tu ?', image: { type: 'image/gif', donnees: gif } }) }))).json();
+  assert.ok(out.reply);
+  const dernier = lastRequest.messages.at(-1);
+  assert.ok(Array.isArray(dernier.content), 'le contenu devient une liste de blocs');
+  assert.equal(dernier.content[0].type, 'image');
+  assert.equal(dernier.content[0].source.media_type, 'image/gif');
+  assert.equal(dernier.content[0].source.data, gif);
+  assert.equal(dernier.content[1].type, 'text');
+  assert.equal(dernier.content[1].text, 'Que vois-tu ?');
+});
+
+test("le préfixe data: est accepté, et un type non image est écarté", async () => {
+  avecCle();
+  const gif = 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  await call('/api/chat', auth({ method: 'POST', body: JSON.stringify({ message: 'a', image: { type: 'image/gif', donnees: `data:image/gif;base64,${gif}` } }) }));
+  assert.equal(lastRequest.messages.at(-1).content[0].source.data, gif, 'le préfixe est retiré');
+
+  await call('/api/chat', auth({ method: 'POST', body: JSON.stringify({ message: 'b', image: { type: 'application/pdf', donnees: gif } }) }));
+  assert.equal(typeof lastRequest.messages.at(-1).content, 'string', 'un PDF n’est pas envoyé comme image');
+});
+
+test('une image sans texte reçoit une consigne par défaut', async () => {
+  avecCle();
+  const gif = 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  await call('/api/chat', auth({ method: 'POST', body: JSON.stringify({ message: '', image: { type: 'image/gif', donnees: gif } }) }));
+  const blocs = lastRequest.messages.at(-1).content;
+  assert.equal(blocs[0].type, 'image');
+  assert.match(blocs[1].text, /Lis cette image/);
+});

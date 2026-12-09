@@ -86,3 +86,14 @@ test('le brief ne part pas deux fois le même jour', async () => {
   const faits = await plan.tick(new Date());
   assert.ok(Array.isArray(faits));
 });
+
+test('les deals en cours passent avant les gagnés, et les perdus finissent derniers', () => {
+  const l = deals.list();
+  const rang = (d) => (d.etape === 'perdu' ? 2 : d.etape === 'gagne' ? 1 : 0);
+  const rangs = l.map(rang);
+  assert.deepEqual(rangs, rangs.slice().sort((a, b) => a - b), 'ouverts, puis gagnés, puis perdus');
+  const ouverts = l.filter((d) => rang(d) === 0).map((d) => d.etape);
+  const ordre = ['negociation', 'proposition', 'contact', 'piste'];
+  const idx = ouverts.map((e) => ordre.indexOf(e));
+  assert.deepEqual(idx, idx.slice().sort((a, b) => a - b), 'du plus avancé au moins avancé');
+});

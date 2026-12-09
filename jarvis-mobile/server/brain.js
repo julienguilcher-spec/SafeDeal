@@ -328,15 +328,34 @@ function localAnswer(text) {
 }
 
 /* ---------------------------------------------------------------- conversation */
-async function ask({ message, agent = 'jarvis', history = [], onStep = null }) {
+/* Une image envoyée depuis le téléphone : photo d'un contrat, d'une carte de
+   visite, d'une affiche. Claude la lit, on n'en garde rien sur le serveur. */
+const TYPES_IMAGE = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
+function blocImage(image) {
+  if (!image || !image.donnees) return null;
+  const type = String(image.type || 'image/jpeg').toLowerCase();
+  if (!TYPES_IMAGE.has(type)) return null;
+  /* On accepte aussi bien « data:image/jpeg;base64,xxx » que le base64 nu. */
+  const brut = String(image.donnees).replace(/^data:[^,]*,/, '');
+  if (!brut || brut.length > 7 * 1024 * 1024) return null;
+  return { type: 'image', source: { type: 'base64', media_type: type, data: brut } };
+}
+
+async function ask({ message, agent = 'jarvis', history = [], onStep = null, image = null }) {
   const step = (type, texte) => { if (onStep) { try { onStep({ type, texte }); } catch (_) {} } };
   const text = String(message || '').trim();
-  if (!text) return { reply: '', actions: [] };
-  etat.addLog(agent === 'jarvis' ? null : agent, `Toi : ${text}`);
+  const img = blocImage(image);
+  if (!text && !img) return { reply: '', actions: [] };
+  etat.addLog(agent === 'jarvis' ? null : agent, `Toi : ${text}${img ? ' (avec une image)' : ''}`);
   if (!hasKey()) { step('reflexion', 'Je regarde'); return localAnswer(text); }
 
   const anthropic = getClient();
-  const messages = [...history.slice(-10).map((h) => ({ role: h.role === 'assistant' ? 'assistant' : 'user', content: String(h.content || '') })), { role: 'user', content: text }];
+  /* Avec une image, le contenu devient une liste de blocs : l'image d'abord,
+     la consigne ensuite, car le modèle lit mieux dans cet ordre. */
+  const dernier = img
+    ? { role: 'user', content: [img, { type: 'text', text: text || "Lis cette image et fais ce qu'elle appelle : inscris le rendez-vous, ouvre le deal, ou résume." }] }
+    : { role: 'user', content: text };
+  const messages = [...history.slice(-10).map((h) => ({ role: h.role === 'assistant' ? 'assistant' : 'user', content: String(h.content || '') })), dernier];
   const actions = [];
   const base = {
     model: MODEL, max_tokens: 4000, system: systemFor(agent), tools: TOOLS,
@@ -385,4 +404,4 @@ async function ask({ message, agent = 'jarvis', history = [], onStep = null }) {
   return { reply: "Je n'ai pas réussi à terminer cette demande.", actions };
 }
 
-export { ask, localAnswer, TOOLS, runTool, systemFor, hasKey, MODEL, resetClient, verifierCle, chercherMemoire };
+export { ask, localAnswer, TOOLS, runTool, systemFor, hasKey, MODEL, resetClient, verifierCle, chercherMemoire, blocImage };

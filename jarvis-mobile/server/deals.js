@@ -56,10 +56,15 @@ function normEtape(v) {
   return 'piste';
 }
 
+/* Ce qui est encore en jeu passe devant, du plus avancé au moins avancé, puis
+   les gros montants. Le gagné suit, le perdu ferme la marche. */
+function rang(d) { return d.etape === 'perdu' ? 2 : d.etape === 'gagne' ? 1 : 0; }
 function list({ ouverts = false } = {}) {
   const l = state.deals.filter((d) => (ouverts ? !ferme(d.etape) : true));
-  /* Les plus avancés d'abord, puis les plus gros : c'est l'ordre dans lequel on les regarde. */
-  return l.slice().sort((a, b) => (ETAPES.indexOf(b.etape) - ETAPES.indexOf(a.etape)) || ((b.montant || 0) - (a.montant || 0)));
+  return l.slice().sort((a, b) =>
+    (rang(a) - rang(b))
+    || (ETAPES.indexOf(b.etape) - ETAPES.indexOf(a.etape))
+    || ((b.montant || 0) - (a.montant || 0)));
 }
 
 function find(query) {

@@ -36,6 +36,7 @@
     <div class="tabs" role="tablist">
       <button id="tab-chat" class="tab on" role="tab" aria-selected="true">Conversation</button>
       <button id="tab-agenda" class="tab" role="tab" aria-selected="false">Agenda</button>
+      <button id="tab-deals" class="tab" role="tab" aria-selected="false">Deals</button>
     </div>
     <button id="settings-btn" class="icon" aria-label="Réglages"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></button>
   </header>
@@ -44,6 +45,20 @@
 
   <section id="view-chat" class="view on">
     <div id="thread" aria-live="polite"></div>
+  </section>
+
+  <section id="view-deals" class="view">
+    <div id="deals-resume"></div>
+    <div id="deals-relances"></div>
+    <div id="deals-list"></div>
+    <form id="deal-add">
+      <input id="deal-nom" type="text" placeholder="Refonte boutique Dupont" aria-label="Nom du deal" autocomplete="off">
+      <div class="deux">
+        <input id="deal-client" type="text" placeholder="Client" aria-label="Client" autocomplete="off">
+        <input id="deal-montant" type="number" inputmode="numeric" placeholder="Montant €" aria-label="Montant en euros">
+      </div>
+      <button type="submit">Ouvrir le deal</button>
+    </form>
   </section>
 
   <section id="view-agenda" class="view">
@@ -62,6 +77,9 @@
   </section>
 
   <footer id="bar">
+    <div id="jointe" hidden><img id="jointe-img" alt="Image jointe"><button id="jointe-off" class="icon" aria-label="Retirer l'image"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <button id="photo" class="round" aria-label="Joindre une image"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8.5" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 2.5-2.5L20 17"/></svg></button>
+    <input id="photo-file" type="file" accept="image/*" hidden>
     <button id="mic" class="round" aria-label="Dicter"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <input id="input" type="text" placeholder="Parle à Jarvis" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" aria-label="Message">
     <button id="send" class="round primary" aria-label="Envoyer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>

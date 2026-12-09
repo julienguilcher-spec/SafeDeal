@@ -6,7 +6,10 @@ const el = {
   gate: $('gate'), gateForm: $('gate-form'), gateCode: $('gate-code'), gateErr: $('gate-err'),
   app: $('app'), thread: $('thread'), input: $('input'), send: $('send'), mic: $('mic'), bar: $('bar'),
   who: $('who'), whoName: $('who-name'), agentsSheet: $('agents-sheet'), agentsList: $('agents-list'),
-  tabChat: $('tab-chat'), tabAgenda: $('tab-agenda'), viewChat: $('view-chat'), viewAgenda: $('view-agenda'),
+  tabChat: $('tab-chat'), tabAgenda: $('tab-agenda'), tabDeals: $('tab-deals'),
+  viewChat: $('view-chat'), viewAgenda: $('view-agenda'), viewDeals: $('view-deals'),
+  dealsResume: $('deals-resume'), dealsRelances: $('deals-relances'), dealsList: $('deals-list'),
+  dealAdd: $('deal-add'), dealNom: $('deal-nom'), dealClient: $('deal-client'), dealMontant: $('deal-montant'),
   weekPrev: $('week-prev'), weekNext: $('week-next'), weekLabel: $('week-label'), weekDays: $('week-days'),
   dayList: $('day-list'), agendaAdd: $('agenda-add'), agendaText: $('agenda-text'), agendaPlace: $('agenda-place'),
   settings: $('settings'), settingsBtn: $('settings-btn'), settingsClose: $('settings-close'),
@@ -15,6 +18,7 @@ const el = {
   stKey: $('st-key'), stKeySave: $('st-key-save'), stKeyState: $('st-key-state'),
   stMailUser: $('st-mail-user'), stMailPass: $('st-mail-pass'), stMailSave: $('st-mail-save'), stMailState: $('st-mail-state'),
   stMailRow: $('st-mail-row'), stMailBlock: $('st-mail-block'),
+  photo: $('photo'), photoFile: $('photo-file'), jointe: $('jointe'), jointeImg: $('jointe-img'), jointeOff: $('jointe-off'),
 };
 
 const store = {
@@ -145,7 +149,7 @@ el.mic.addEventListener('click', demarrerDictee);
 
 /* ---------------------------------------------------------------- fil */
 function versLeBas() { requestAnimationFrame(() => { el.viewChat.scrollTop = el.viewChat.scrollHeight; }); }
-function ajouterMessage(qui, texte, actions = [], variante = '') {
+function ajouterMessage(qui, texte, actions = [], variante = '', apercu = null) {
   const div = document.createElement('div');
   div.className = `msg ${qui === 'me' ? 'me' : 'bot'}${variante ? ' ' + variante : ''}`;
   const label = document.createElement('span'); label.className = 'who-l';
@@ -154,6 +158,7 @@ function ajouterMessage(qui, texte, actions = [], variante = '') {
   if (texte === null) corps.innerHTML = '<span class="dots"><i></i><i></i><i></i></span>';
   else corps.textContent = texte;
   div.append(label, corps);
+  if (apercu) { const v = document.createElement('img'); v.className = 'msg-img'; v.src = apercu; v.alt = 'Image envoyée'; div.appendChild(v); }
   if (actions.length) {
     const acts = document.createElement('div'); acts.className = 'acts';
     actions.forEach((a) => { const c = document.createElement('span'); c.className = 'chip ok'; c.textContent = decrireAction(a); acts.appendChild(c); });
@@ -174,7 +179,7 @@ function decrireAction(a) {
 const nomAgent = (id) => { const a = state.agents.find((x) => x.id === id); return a ? a.name : id; };
 const nomAgentCourant = () => (state.agent === 'jarvis' ? 'Jarvis' : nomAgent(state.agent));
 function occupe(on) { state.busy = on; el.bar.classList.toggle('busy', on); }
-function majEnvoi() { el.send.classList.toggle('ready', el.input.value.trim().length > 0); }
+function majEnvoi() { el.send.classList.toggle('ready', el.input.value.trim().length > 0 || !!imageJointe); }
 
 /* Bulle d'attente qui montre, ligne à ligne, ce que Jarvis est en train de faire. */
 function bulleEnCours() {
@@ -204,18 +209,62 @@ function bulleEnCours() {
   };
 }
 
+/* ------------------------------------------------------- image jointe
+   L'image est réduite dans le navigateur avant l'envoi : une photo d'iPhone
+   pèse plusieurs mégaoctets, ce qui coûte en réseau comme en jetons. */
+const IMG_COTE_MAX = 1400;
+let imageJointe = null;
+
+function reduireImage(fichier) {
+  return new Promise((resolve, reject) => {
+    const lecteur = new FileReader();
+    lecteur.onerror = () => reject(new Error('Lecture impossible'));
+    lecteur.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Image illisible'));
+      img.onload = () => {
+        const facteur = Math.min(1, IMG_COTE_MAX / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * facteur);
+        c.height = Math.round(img.height * facteur);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        const url = c.toDataURL('image/jpeg', 0.82);
+        resolve({ type: 'image/jpeg', donnees: url.split(',')[1], apercu: url });
+      };
+      img.src = lecteur.result;
+    };
+    lecteur.readAsDataURL(fichier);
+  });
+}
+
+function montrerJointe(img) {
+  imageJointe = img;
+  el.jointe.hidden = !img;
+  if (img) el.jointeImg.src = img.apercu;
+  majEnvoi();
+}
+el.photo.addEventListener('click', () => el.photoFile.click());
+el.jointeOff.addEventListener('click', () => { montrerJointe(null); el.photoFile.value = ''; });
+el.photoFile.addEventListener('change', async () => {
+  const f = el.photoFile.files && el.photoFile.files[0];
+  if (!f) return;
+  try { montrerJointe(await reduireImage(f)); }
+  catch (e) { ajouterMessage('bot', `Image refusée : ${e.message}`); }
+});
+
 async function envoyer(brut) {
   const texte = String(brut === undefined ? el.input.value : brut).trim();
-  if (!texte || state.busy) return;
-  el.input.value = ''; majEnvoi(); retirerBulleDictee();
-  ajouterMessage('me', texte);
+  if ((!texte && !imageJointe) || state.busy) return;
+  const image = imageJointe;
+  el.input.value = ''; montrerJointe(null); el.photoFile.value = ''; majEnvoi(); retirerBulleDictee();
+  ajouterMessage('me', texte || '(image)', [], '', image ? image.apercu : null);
   const bulle = bulleEnCours();
   occupe(true);
   try {
     const res = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(store.code ? { 'X-Jarvis-Code': store.code } : {}) },
-      body: JSON.stringify({ message: texte, agent: state.agent, history: state.history.slice(-10), flux: true }),
+      body: JSON.stringify({ message: texte, agent: state.agent, history: state.history.slice(-10), flux: true, ...(image ? { image: { type: image.type, donnees: image.donnees } } : {}) }),
     });
     if (res.status === 401) { showGate('Code refusé.'); bulle.echec('Session expirée.'); return; }
     if (!res.body) throw new Error('Flux indisponible');
@@ -327,16 +376,115 @@ el.agendaAdd.addEventListener('submit', async (e) => {
 });
 
 /* ---------------------------------------------------------------- onglets, agents, réglages */
+const VUES = [
+  { nom: 'chat', vue: 'viewChat', tab: 'tabChat' },
+  { nom: 'agenda', vue: 'viewAgenda', tab: 'tabAgenda' },
+  { nom: 'deals', vue: 'viewDeals', tab: 'tabDeals' },
+];
 function montrerVue(quoi) {
-  const chat = quoi === 'chat';
-  el.viewChat.classList.toggle('on', chat); el.viewAgenda.classList.toggle('on', !chat);
-  el.tabChat.classList.toggle('on', chat); el.tabAgenda.classList.toggle('on', !chat);
-  el.tabChat.setAttribute('aria-selected', String(chat)); el.tabAgenda.setAttribute('aria-selected', String(!chat));
-  el.bar.style.display = chat ? '' : 'none';
-  if (!chat) chargerAgenda(); else versLeBas();
+  for (const v of VUES) {
+    const actif = v.nom === quoi;
+    el[v.vue].classList.toggle('on', actif);
+    el[v.tab].classList.toggle('on', actif);
+    el[v.tab].setAttribute('aria-selected', String(actif));
+  }
+  /* La barre de saisie n'a de sens que dans la conversation. */
+  el.bar.style.display = quoi === 'chat' ? '' : 'none';
+  if (quoi === 'agenda') chargerAgenda();
+  else if (quoi === 'deals') chargerDeals();
+  else versLeBas();
 }
 el.tabChat.addEventListener('click', () => montrerVue('chat'));
 el.tabAgenda.addEventListener('click', () => montrerVue('agenda'));
+el.tabDeals.addEventListener('click', () => montrerVue('deals'));
+
+/* ---------------------------------------------------------------- deals */
+const euros = (n) => `${(Number(n) || 0).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} €`;
+const ETAPES_ORDRE = ['piste', 'contact', 'proposition', 'negociation', 'gagne', 'perdu'];
+let etapesLabel = {};
+
+async function chargerDeals() {
+  try {
+    const d = await api('/api/deals');
+    etapesLabel = d.etapes || {};
+    dessinerDeals(d);
+  } catch (e) { el.dealsList.textContent = e.message; }
+}
+
+function dessinerDeals(d) {
+  const t = d.totaux || {};
+  el.dealsResume.innerHTML = '';
+  const chiffres = document.createElement('div');
+  chiffres.className = 'chiffres';
+  for (const [k, v] of [['En jeu', t.ouvert], ['Signé', t.gagne], ['Ouverts', t.ouverts]]) {
+    const c = document.createElement('div');
+    const n = document.createElement('span'); n.className = 'n';
+    n.textContent = k === 'Ouverts' ? String(v || 0) : euros(v);
+    const l = document.createElement('span'); l.className = 'l'; l.textContent = k;
+    c.append(n, l); chiffres.appendChild(c);
+  }
+  el.dealsResume.appendChild(chiffres);
+
+  el.dealsRelances.innerHTML = '';
+  if (d.relances && d.relances.length) {
+    const box = document.createElement('div'); box.className = 'relances';
+    const titre = document.createElement('span'); titre.className = 'k'; titre.textContent = 'À relancer';
+    box.appendChild(titre);
+    for (const r of d.relances) {
+      const li = document.createElement('div'); li.className = 'relance';
+      li.textContent = `${r.nom}${r.client ? ` (${r.client})` : ''} — ${r.depuis} jours sans nouvelles`;
+      box.appendChild(li);
+    }
+    el.dealsRelances.appendChild(box);
+  }
+
+  el.dealsList.innerHTML = '';
+  if (!d.deals.length) { el.dealsList.innerHTML = '<p class="vide">Aucun deal suivi. Dis-le à Jarvis ou ajoute-le ci-dessous.</p>'; return; }
+  for (const deal of d.deals) el.dealsList.appendChild(carteDeal(deal));
+}
+
+function carteDeal(deal) {
+  const c = document.createElement('article');
+  c.className = `deal e-${deal.etape}`;
+  const haut = document.createElement('div'); haut.className = 'deal-haut';
+  const nom = document.createElement('span'); nom.className = 'deal-nom'; nom.textContent = deal.nom;
+  const mt = document.createElement('span'); mt.className = 'deal-montant'; mt.textContent = deal.montant ? euros(deal.montant) : '';
+  haut.append(nom, mt);
+
+  const bas = document.createElement('div'); bas.className = 'deal-bas';
+  const cl = document.createElement('span'); cl.textContent = deal.client || '';
+  const sel = document.createElement('select'); sel.className = 'deal-etape'; sel.setAttribute('aria-label', 'Étape');
+  for (const e of ETAPES_ORDRE) {
+    const o = document.createElement('option');
+    o.value = e; o.textContent = etapesLabel[e] || e; o.selected = e === deal.etape;
+    sel.appendChild(o);
+  }
+  sel.addEventListener('change', async () => {
+    sel.disabled = true;
+    try { await api(`/api/deals/${deal.id}`, { method: 'PATCH', body: JSON.stringify({ etape: sel.value }) }); await chargerDeals(); }
+    catch (e) { sel.disabled = false; }
+  });
+  bas.append(cl, sel);
+  c.append(haut, bas);
+
+  if (deal.prochaine_action) {
+    const pa = document.createElement('div'); pa.className = 'deal-action';
+    pa.textContent = `À faire : ${deal.prochaine_action}`;
+    c.appendChild(pa);
+  }
+  return c;
+}
+
+el.dealAdd.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const nom = el.dealNom.value.trim();
+  if (!nom) return;
+  try {
+    await api('/api/deals', { method: 'POST', body: JSON.stringify({ nom, client: el.dealClient.value.trim(), montant: Number(el.dealMontant.value) || 0 }) });
+    el.dealNom.value = ''; el.dealClient.value = ''; el.dealMontant.value = '';
+    await chargerDeals();
+  } catch (e) { el.dealsList.textContent = e.message; }
+});
 
 function dessinerAgents() {
   el.agentsList.innerHTML = '';

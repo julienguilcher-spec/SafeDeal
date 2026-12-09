@@ -193,8 +193,10 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/chat' && req.method === 'POST') {
-      const body = await readBody(req);
-      const commun = { message: body.message, agent: body.agent || 'jarvis', history: Array.isArray(body.history) ? body.history : [] };
+      /* Une photo prise au téléphone pèse plus que du texte : la limite monte
+         pour cette route seulement. */
+      const body = await readBody(req, 8 * 1024 * 1024);
+      const commun = { message: body.message, agent: body.agent || 'jarvis', history: Array.isArray(body.history) ? body.history : [], image: body.image || null };
 
       /* En flux : l'interface montre ce que Jarvis est en train de faire, sans attendre la fin. */
       if (body.flux) {
