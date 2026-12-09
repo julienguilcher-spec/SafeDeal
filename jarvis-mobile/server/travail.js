@@ -35,10 +35,17 @@ load();
 
 /* Au redémarrage, une tâche restée « en cours » ne reprendra jamais seule :
    elle est marquée interrompue plutôt que de laisser un agent allumé pour rien. */
+/* Le travail se fait dans ce processus : après un redémarrage, plus rien ne
+   tourne. Tout agent encore marqué « working » est donc un reste, qu'il ait
+   laissé une tâche derrière lui ou non, et il doit repasser en veille sans
+   condition : sinon il resterait allumé pour toujours dans la console. */
 function reprendre() {
   let n = 0;
   for (const t of state.travaux) if (t.etat === 'en_cours') { t.etat = 'interrompu'; t.fin = new Date().toISOString(); n++; }
-  if (n) { save(); for (const a of Object.keys(etat.state.agents)) etat.setAgent(a, { state: 'idle', task: '' }); }
+  if (n) save();
+  for (const [id, a] of Object.entries(etat.state.agents)) {
+    if (a && a.state !== 'idle') etat.setAgent(id, { state: 'idle', task: '' });
+  }
   return n;
 }
 reprendre();

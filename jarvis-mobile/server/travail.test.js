@@ -86,3 +86,14 @@ test('les tâches interrompues par un redémarrage ne restent pas allumées', ()
   assert.equal(travail.parId('tx').etat, 'interrompu');
   assert.equal(etat.state.agents.qa.state, 'idle');
 });
+
+test('un agent resté allumé sans tâche repasse quand même en veille', () => {
+  /* Cas réel : une délégation d'avant ce module avait laissé deux agents en
+     « working » sur le disque. Sans tâche à nettoyer, la remise à zéro était
+     sautée et ils restaient allumés d'un redémarrage à l'autre. */
+  travail.state.travaux.length = 0;
+  etat.setAgent('veille', { state: 'working', task: 'un reste du passé' });
+  assert.equal(travail.reprendre(), 0, 'aucune tâche à interrompre');
+  assert.equal(etat.state.agents.veille.state, 'idle');
+  assert.equal(etat.state.agents.veille.task, '');
+});
