@@ -178,6 +178,11 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .sheet-body { padding: 4px var(--pad) 28px; display: flex; flex-direction: column; }
 .sheet .row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 15px 0; border-bottom: 1px solid var(--line); }
 .sheet .row .v { font-size: 14px; text-align: right; }
+/* Une ligne d'état qui mène à son réglage : même allure, mais cliquable. */
+.sheet button.row { width: 100%; font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px solid var(--line); text-align: left; cursor: pointer; }
+.sheet button.row.go .v::after { content: ' \203A'; color: var(--accent); }
+.sheet button.row.go:active { opacity: .6; }
+.sheet button.row.go.todo .v { color: var(--accent); }
 .sheet .block { padding: 18px 0; border-bottom: 1px solid var(--line); }
 .copyline { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
 .copyline input { flex: 1; min-width: 0; font-size: 13.5px; color: var(--fg-70); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 11px 13px; }

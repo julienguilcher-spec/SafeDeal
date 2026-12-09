@@ -94,7 +94,7 @@ const server = http.createServer(async (req, res) => {
       if (!file.startsWith(PUBLIC)) return send(res, 403, 'Interdit', { 'Content-Type': 'text/plain' });
       try {
         const data = fs.readFileSync(file);
-        return send(res, 200, data, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': rel === 'index.html' ? 'no-cache' : 'public, max-age=300' });
+        return send(res, 200, data, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(png|svg|ico)$/.test(rel) ? 'public, max-age=86400' : 'no-cache' });
       } catch (_) { return send(res, 404, 'Introuvable', { 'Content-Type': 'text/plain; charset=utf-8' }); }
     }
 

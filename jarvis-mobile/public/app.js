@@ -14,6 +14,7 @@ const el = {
   stIcs: $('st-ics'), stIcsCopy: $('st-ics-copy'), stIcsOpen: $('st-ics-open'), stLogout: $('st-logout'),
   stKey: $('st-key'), stKeySave: $('st-key-save'), stKeyState: $('st-key-state'),
   stMailUser: $('st-mail-user'), stMailPass: $('st-mail-pass'), stMailSave: $('st-mail-save'), stMailState: $('st-mail-state'),
+  stMailRow: $('st-mail-row'), stMailBlock: $('st-mail-block'),
 };
 
 const store = {
@@ -371,7 +372,8 @@ el.settingsBtn.addEventListener('click', async () => {
 el.settingsClose.addEventListener('click', () => { el.settings.hidden = true; });
 function majReglages(s) {
   el.stBrain.textContent = s.claude ? s.modele : 'local (sans clé)';
-  el.stMail.textContent = s.mail ? 'configuré' : 'non configuré';
+  el.stMail.textContent = s.mail ? 'configuré' : 'à régler';
+  el.stMailRow.classList.toggle('todo', !s.mail);
   el.stTz.textContent = s.fuseau;
   el.stCount.textContent = String(s.evenements);
   el.stKeyState.textContent = s.claude ? 'Clé enregistrée' : '';
@@ -386,6 +388,11 @@ el.stKeySave.addEventListener('click', async () => {
     el.stKeyState.textContent = out.claude ? `Connecté à ${out.modele}` : 'Clé refusée';
     const s = await fetch('/api/sante').then((r) => r.json()); state.sante = s; majReglages(s);
   } catch (e) { el.stKeyState.textContent = e.message; }
+});
+/* La ligne « Courriel » mène au bloc de réglage : c'est là qu'on la cherche. */
+el.stMailRow.addEventListener('click', () => {
+  el.stMailBlock.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  setTimeout(() => el.stMailUser.focus({ preventScroll: true }), 320);
 });
 el.stMailSave.addEventListener('click', async () => {
   const adresse = el.stMailUser.value.trim();

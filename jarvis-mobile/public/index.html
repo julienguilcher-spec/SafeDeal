@@ -72,7 +72,7 @@
   <div class="sheet-head"><span>Réglages</span><button id="settings-close" class="icon" aria-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="sheet-body">
     <div class="row"><span class="k">Cerveau</span><span class="v" id="st-brain">…</span></div>
-    <div class="row"><span class="k">Courriel</span><span class="v" id="st-mail">…</span></div>
+    <button type="button" class="row go" id="st-mail-row"><span class="k">Courriel</span><span class="v" id="st-mail">…</span></button>
     <div class="row"><span class="k">Fuseau</span><span class="v" id="st-tz">…</span></div>
     <div class="row"><span class="k">Événements</span><span class="v" id="st-count">…</span></div>
     <div class="block">
@@ -81,10 +81,10 @@
       <div class="copyline"><input id="st-key" type="password" autocomplete="off" placeholder="sk-ant-…" aria-label="Clé API"><button id="st-key-save">Enregistrer</button></div>
       <p class="hint" id="st-key-state"></p>
     </div>
-    <div class="block">
+    <div class="block" id="st-mail-block">
       <span class="k">Envoi de courriel</span>
       <p class="hint">Pour que Jarvis puisse t'envoyer l'agenda ou un récapitulatif. Avec une adresse Gmail, il faut un mot de passe d'application, pas ton mot de passe habituel.</p>
-      <input id="st-mail-user" type="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ton.adresse@gmail.com" aria-label="Adresse d'envoi">
+      <div class="copyline"><input id="st-mail-user" type="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ton.adresse@gmail.com" aria-label="Adresse d'envoi"></div>
       <div class="copyline"><input id="st-mail-pass" type="password" autocomplete="off" placeholder="mot de passe d'application" aria-label="Mot de passe d'application"><button id="st-mail-save">Connecter</button></div>
       <p class="hint" id="st-mail-state"></p>
     </div>
