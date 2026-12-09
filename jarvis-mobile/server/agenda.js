@@ -94,29 +94,30 @@ function parseFrenchDate(text, now = new Date(), timeZone = TZ) {
     found = true;
   } else if (/\bapres-demain\b/.test(t)) { addDays(2); found = true; }
   else if (/\bdemain\b/.test(t)) { addDays(1); found = true; }
-  else if (/\baujourd'?hui\b/.test(t) || /\bce soir\b/.test(t) || /\bce matin\b/.test(t)) { found = true; }
   else {
-    const mJour = t.match(/\b(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b/);
-    if (mJour) {
-      const target = JOURS.indexOf(mJour[1]);
-      const todayIdx = new Date(fromLocalParts(y, mo, d, 12, 0, timeZone)).getUTCDay();
-      let delta = (target - todayIdx + 7) % 7;
-      if (delta === 0) delta = /\bprochain\b/.test(t) ? 7 : 0;
-      else if (/\bprochain\b/.test(t) && delta < 3) delta += 0;
-      addDays(delta); found = true;
-    } else {
-      const mDate = t.match(/\b(\d{1,2})\s*(?:\/|-)\s*(\d{1,2})(?:\s*(?:\/|-)\s*(\d{2,4}))?\b/);
-      const mTexte = t.match(/\b(\d{1,2})(?:er)?\s+(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/);
-      if (mTexte) {
-        d = +mTexte[1];
-        mo = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'].indexOf(mTexte[2]) + 1;
-        if (fromLocalParts(y, mo, d, hour ?? 12, minute, timeZone) < now) y += 1;
-        found = true;
-      } else if (mDate) {
-        d = +mDate[1]; mo = +mDate[2];
-        if (mDate[3]) { const yy = +mDate[3]; y = yy < 100 ? 2000 + yy : yy; }
-        else if (fromLocalParts(y, mo, d, hour ?? 12, minute, timeZone) < now) y += 1;
-        found = true;
+    /* Une date explicite l'emporte sur le nom du jour : « jeudi 17 décembre » désigne le 17,
+       pas le prochain jeudi. */
+    const mTexte = t.match(/\b(\d{1,2})(?:er)?\s+(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/);
+    const mDate = t.match(/\b(\d{1,2})\s*(?:\/|-)\s*(\d{1,2})(?:\s*(?:\/|-)\s*(\d{2,4}))?\b/);
+    if (mTexte) {
+      d = +mTexte[1];
+      mo = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'].indexOf(mTexte[2]) + 1;
+      if (fromLocalParts(y, mo, d, hour ?? 12, minute, timeZone) < now) y += 1;
+      found = true;
+    } else if (mDate) {
+      d = +mDate[1]; mo = +mDate[2];
+      if (mDate[3]) { const yy = +mDate[3]; y = yy < 100 ? 2000 + yy : yy; }
+      else if (fromLocalParts(y, mo, d, hour ?? 12, minute, timeZone) < now) y += 1;
+      found = true;
+    } else if (/\baujourd'?hui\b/.test(t) || /\bce soir\b/.test(t) || /\bce matin\b/.test(t)) { found = true; }
+    else {
+      const mJour = t.match(/\b(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b/);
+      if (mJour) {
+        const target = JOURS.indexOf(mJour[1]);
+        const todayIdx = new Date(fromLocalParts(y, mo, d, 12, 0, timeZone)).getUTCDay();
+        let delta = (target - todayIdx + 7) % 7;
+        if (delta === 0) delta = /\bprochain\b/.test(t) ? 7 : 0;
+        addDays(delta); found = true;
       }
     }
   }

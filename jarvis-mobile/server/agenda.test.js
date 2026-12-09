@@ -121,3 +121,18 @@ test('les prochains événements sont triés', () => {
   assert.deepEqual(next.slice(0, 2), ['A', 'B']);
   remove(a.id); remove(b.id);
 });
+
+test('une date explicite prime sur le nom du jour', () => {
+  const d = P('signature Martin jeudi 17 décembre à 15h');
+  assert.equal(localParts(d).day, 17);
+  assert.equal(localParts(d).month, 12);
+  assert.equal(localParts(d).hour, 15);
+  const e = P('déjeuner vendredi 18/12 à 13h');
+  assert.equal(localParts(e).day, 18);
+  assert.equal(localParts(e).month, 12);
+});
+
+test('le nom du jour seul fonctionne toujours', () => {
+  const d = P('point vendredi à 10h');   // mercredi 9 -> vendredi 11
+  assert.equal(localParts(d).day, 11);
+});
