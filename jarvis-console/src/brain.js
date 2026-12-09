@@ -100,6 +100,15 @@ async function fetchEtat() {
   if (out.fuseau) { remote.timeZone = out.fuseau; data.agendaTimeZone = out.fuseau; }
   return out;
 }
+/* Les deals vivent sur le serveur : la console les affiche, elle ne les tient pas. */
+async function fetchDeals() {
+  if (!remote.url) return null;
+  try {
+    const res = await fetch(`${remote.url}/api/deals`, { headers: remote.code ? { 'X-Jarvis-Code': remote.code } : {}, credentials: 'same-origin' });
+    if (!res.ok) return null;
+    return res.json();
+  } catch (_) { return null; }
+}
 async function fetchAgenda() {
   if (!remote.url) return null;
   const res = await fetch(`${remote.url}/api/agenda`, { headers: remote.code ? { 'X-Jarvis-Code': remote.code } : {}, credentials: 'same-origin' });
@@ -281,4 +290,4 @@ async function askJarvisInner(text) {
 
 async function askJarvis(text) { return askJarvisInner(text); }
 
-export { askJarvis, setServer, getServer, fetchAgenda, fetchEtat, delegate, getPrompts, setPrompt, setPrompts, resetPrompts, promptLabel, setLLM, getLLM, MODELS, DEFAULT_GLOBAL_PROMPT, DEFAULT_PROMPTS, findAgentIn };
+export { askJarvis, setServer, getServer, fetchAgenda, fetchEtat, fetchDeals, delegate, getPrompts, setPrompt, setPrompts, resetPrompts, promptLabel, setLLM, getLLM, MODELS, DEFAULT_GLOBAL_PROMPT, DEFAULT_PROMPTS, findAgentIn };

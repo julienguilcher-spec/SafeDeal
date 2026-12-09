@@ -6,7 +6,7 @@ import { CORE_POS, jarvis } from './core.js';
 import { agentsById } from './agents.js';
 import { focusAgent } from './camera.js';
 import { api, applyAgentPatch } from './sim.js';
-import { getPrompts, setPrompt, promptLabel, setLLM, getLLM, MODELS, resetPrompts, setServer, getServer, fetchAgenda, fetchEtat } from './brain.js';
+import { getPrompts, setPrompt, promptLabel, setLLM, getLLM, MODELS, resetPrompts, setServer, getServer, fetchAgenda, fetchEtat, fetchDeals } from './brain.js';
 import * as voice from './voice.js';
 
 /* ------------------------------------------------------------------ HUD : lecture holographique, sans cadre */
@@ -81,6 +81,49 @@ function renderAgenda() {
 /* Le serveur est la mémoire commune : la console s'y accorde régulièrement, pour que
    ce qui a été dit au téléphone apparaisse ici. */
 let derniereRevision = -1;
+/* Les deals viennent du serveur : la console est une vitrine, pas une source. */
+const EUROS = (n) => `${(Number(n) || 0).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} €`;
+const ETAPE_COULEUR = { proposition: 'accent', negociation: 'amber', gagne: 'green', perdu: 'dim' };
+
+/* Écrire par cette fonction plutôt que directement : un identifiant absent ne
+   doit pas interrompre le rendu à mi-chemin et laisser le panneau incohérent. */
+function poser(id, texte) { const n = $(id); if (n) n.textContent = texte; }
+
+function renderDeals() {
+  const ul = $('deals-list');
+  if (!ul) return;
+  ul.innerHTML = '';
+  const d = data.deals;
+  if (!d || !d.deals || !d.deals.length) {
+    const li = document.createElement('li'); li.className = 'empty';
+    li.textContent = getServer().configured ? 'Aucun deal suivi' : 'Relie un serveur Jarvis pour voir tes deals';
+    ul.appendChild(li);
+    poser('deals-summary', '—'); poser('deals-enjeu', '—'); poser('deals-signe', '—');
+    return;
+  }
+  poser('deals-enjeu', EUROS(d.totaux.ouvert));
+  poser('deals-signe', EUROS(d.totaux.gagne));
+  poser('deals-summary', `${d.totaux.ouverts}`);
+
+  const relances = new Set((d.relances || []).map((r) => r.id));
+  for (const deal of d.deals.slice(0, 12)) {
+    const li = document.createElement('li');
+    li.className = `deal-li c-${ETAPE_COULEUR[deal.etape] || 'dim'}${relances.has(deal.id) ? ' relance' : ''}`;
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = deal.nom;
+    const m = document.createElement('span'); m.className = 'm'; m.textContent = deal.montant ? EUROS(deal.montant) : '';
+    const e = document.createElement('span'); e.className = 'e'; e.textContent = (d.etapes && d.etapes[deal.etape]) || deal.etape;
+    li.append(n, m, e);
+    ul.appendChild(li);
+  }
+}
+
+async function refreshDeals() {
+  const d = await fetchDeals();
+  /* Un appel qui échoue ne doit pas effacer ce qui est déjà affiché : on garde
+     la dernière photographie connue jusqu'à la suivante. */
+  if (d && d.deals) { data.deals = d; renderDeals(); }
+}
+
 async function refreshAgenda() {
   if (!getServer().configured) return;
   try {
@@ -110,6 +153,15 @@ function appliquerEtat(etat) {
   if (change) { renderLog(); renderAgentsBar(); }
 }
 setInterval(refreshAgenda, 15000);
+setInterval(refreshDeals, 15000);
+/* Premier chargement. L'adresse du serveur peut n'être connue qu'après la
+   réponse de /api/sante, et la séquence d'allumage occupe le fil : on réessaie
+   quelques fois de plus en plus tard, plutôt que d'attendre le premier
+   battement et de laisser un quart de minute d'écran creux. */
+[400, 1200, 3000, 6000, 10000, 20000].forEach((ms) => setTimeout(() => {
+  if (!data.agenda.length) refreshAgenda().catch(() => {});
+  if (!data.deals) refreshDeals().catch(() => {});
+}, ms));
 
 function renderMemory() { const ul = $('memory-list'); ul.innerHTML = ''; data.memory.forEach((m) => { const li = document.createElement('li'); li.textContent = m; ul.appendChild(li); }); $('memory-summary').textContent = `${data.memory.length} éléments`; }
 function showAgentDetail(a) {
@@ -144,6 +196,7 @@ document.addEventListener('DOMContentLoaded', () => {});
     const events = await fetchAgenda();
     if (events) { data.agenda = events; renderAgenda(); openPanel('agenda'); api.appendLog(null, `Agenda relié : ${events.length} rendez-vous`); }
     else if (getServer().configured) api.appendLog(null, "Serveur injoignable ou code refusé.");
+    await refreshDeals();
   });
   $('llm-key').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') $('llm-connect').click(); });
   $('llm-connect').addEventListener('click', () => { const st = getLLM(); if (st.configured) { setLLM({ apiKey: '' }); $('llm-key').value = ''; } else { const k = $('llm-key').value.trim(); if (!k) { $('llm-status').textContent = 'Colle d\'abord une clé API Anthropic'; return; } setLLM({ apiKey: k }); $('llm-key').value = ''; } renderJarvisPanel(); });
@@ -158,7 +211,7 @@ function closeAgentsDrop() { el.agentsDrop.classList.remove('open'); el.agentsTo
 el.agentsToggle.addEventListener('click', () => { const open = !el.agentsDrop.classList.contains('open'); el.agentsDrop.classList.toggle('open', open); el.agentsToggle.setAttribute('aria-expanded', String(open)); });
 el.agentsAll.addEventListener('change', renderAgentsBar);
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#agentsbar')) closeAgentsDrop(); });
-function renderAll() { el.titleMain.textContent = data.title; el.titleSub.textContent = data.subtitle; renderMission(); renderPipeline(); renderCosts(); renderUsage(); renderPreview(); renderDelivery(); renderValidation(); renderLog(); renderAlerts(); renderMemory(); renderAgentsBar(); renderJarvisPanel(); renderAgenda(); }
+function renderAll() { el.titleMain.textContent = data.title; el.titleSub.textContent = data.subtitle; renderMission(); renderPipeline(); renderCosts(); renderUsage(); renderPreview(); renderDelivery(); renderValidation(); renderLog(); renderAlerts(); renderMemory(); renderAgentsBar(); renderJarvisPanel(); renderAgenda(); renderDeals(); }
 
 /* légendes (survol / focus) : HTML net, ligne de rappel, point d'ancrage */
 const callouts = { hover: makeCallout(), focus: makeCallout() };
@@ -293,4 +346,4 @@ function positionCommand() {
   const ay = below ? y + 54 : Math.min(window.innerHeight - 80, p.y + r + 26); el.answer.style.transform = `translate(${Math.max(240, Math.min(panelLeft - 200, below ? x + 165 : p.x))}px, ${ay}px) translateX(-50%)`;
 }
 
-export { hud, el, ECO_CLASS, STATE_LABEL, openPanel, renderJarvisPanel, autoGrow, renderMission, renderPipeline, renderCosts, renderUsage, renderPreview, renderDelivery, renderValidation, renderLog, renderAlerts, renderMemory, renderAgenda, refreshAgenda, appliquerEtat, showAgentDetail, renderAgentsBar, closeAgentsDrop, renderAll, callouts, setFocusLabel, projectToScreen, updateLabels, uiState, openCommand, closeCommand, showAnswer, speakText, positionCommand, sendCommand, renderChat };
+export { hud, el, ECO_CLASS, STATE_LABEL, openPanel, renderJarvisPanel, autoGrow, renderMission, renderPipeline, renderCosts, renderUsage, renderPreview, renderDelivery, renderValidation, renderLog, renderAlerts, renderMemory, renderAgenda, refreshAgenda, renderDeals, refreshDeals, appliquerEtat, showAgentDetail, renderAgentsBar, closeAgentsDrop, renderAll, callouts, setFocusLabel, projectToScreen, updateLabels, uiState, openCommand, closeCommand, showAnswer, speakText, positionCommand, sendCommand, renderChat };

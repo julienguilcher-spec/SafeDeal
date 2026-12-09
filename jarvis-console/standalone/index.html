@@ -243,6 +243,22 @@ textarea::placeholder, #llm-key::placeholder { color: var(--fg-25); }
 #fallback .acts { display: flex; gap: 28px; justify-content: center; margin-top: 10px; }
 #fallback .acts button { font-size: 10px; letter-spacing: .22em; text-transform: uppercase; color: #fff; padding-bottom: 3px; border-bottom: 1px solid var(--line-strong); }
 #fallback .acts button:hover { border-bottom-color: #fff; }
+
+/* ---------------------------------------------------- panneau deals */
+.deals-chiffres { display: flex; gap: 22px; margin-bottom: 11px; }
+.deals-chiffres b { display: block; font-size: 15px; font-weight: 300; color: var(--fg); letter-spacing: -.01em; }
+.deals-chiffres i { display: block; margin-top: 2px; font-size: 9px; font-style: normal; letter-spacing: .16em; text-transform: uppercase; color: var(--fg-40); }
+
+#deals-list li.deal-li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 4px 0 5px; border-top: 1px solid var(--line); }
+#deals-list li.deal-li:first-child { border-top: 0; }
+#deals-list li.deal-li .n { color: var(--fg); }
+#deals-list li.deal-li .m { color: var(--fg-60); text-align: right; white-space: nowrap; }
+#deals-list li.deal-li .e { grid-column: 1 / -1; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--fg-40); }
+#deals-list li.c-accent .e { color: var(--studio); }
+#deals-list li.c-amber .e { color: var(--amber); }
+#deals-list li.c-green .e { color: var(--redacteur); }
+#deals-list li.deal-li.relance .n::after { content: ' ·'; color: var(--amber); }
+#deals-list li.deal-li.relance .e::after { content: ' · à relancer'; color: var(--amber); }
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Jost:wght@200;300;400;500&display=swap" rel="stylesheet">
 
@@ -356,6 +372,13 @@ textarea::placeholder, #llm-key::placeholder { color: var(--fg-25); }
     <section class="panel" id="panel-agenda" data-panel="agenda">
       <button class="panel-head"><span class="panel-title">Agenda</span><span class="panel-summary" id="agenda-summary"></span></button>
       <div class="panel-body"><div><div class="panel-inner"><ul id="agenda-list" class="list"></ul></div></div></div>
+    </section>
+    <section class="panel" id="panel-deals" data-panel="deals">
+      <button class="panel-head"><span class="panel-title">Deals</span><span class="panel-summary" id="deals-summary"></span></button>
+      <div class="panel-body"><div><div class="panel-inner">
+        <div class="deals-chiffres"><div><b id="deals-enjeu">—</b><i>en jeu</i></div><div><b id="deals-signe">—</b><i>signé</i></div></div>
+        <ul id="deals-list" class="list"></ul>
+      </div></div></div>
     </section>
     <section class="panel" id="panel-jarvis" data-panel="jarvis">
       <button class="panel-head"><span class="panel-title">Jarvis</span><span class="panel-summary" id="jarvis-summary"></span></button>
@@ -507,7 +530,7 @@ const data = {
   validation: [{ id: 'v1', text: 'Valider la maquette de la page produit (v3)', agent: 'design' }, { id: 'v2', text: 'Autoriser l\'accès administrateur à la boutique', agent: 'admin' }],
   log: [],
   alerts: [{ level: 'warn', text: 'Admin Shopify attend une validation depuis 12 min' }, { level: 'info', text: 'Budget mensuel consommé à 61 %' }],
-  agenda: [], agendaTimeZone: '',
+  agenda: [], agendaTimeZone: '', deals: null,
   memory: ['Client : Maison Albane, ton éditorial sobre', 'Palette validée : ivoire, graphite, vert sauge', 'Livraison attendue le 7 novembre', 'Préférence : pas de pop-up promotionnel'],
 };
 const agentById = (id) => data.agents.find((a) => a.id === id);
@@ -1719,6 +1742,49 @@ function renderAgenda() {
 /* Le serveur est la mémoire commune : la console s'y accorde régulièrement, pour que
    ce qui a été dit au téléphone apparaisse ici. */
 let derniereRevision = -1;
+/* Les deals viennent du serveur : la console est une vitrine, pas une source. */
+const EUROS = (n) => `${(Number(n) || 0).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} €`;
+const ETAPE_COULEUR = { proposition: 'accent', negociation: 'amber', gagne: 'green', perdu: 'dim' };
+
+/* Écrire par cette fonction plutôt que directement : un identifiant absent ne
+   doit pas interrompre le rendu à mi-chemin et laisser le panneau incohérent. */
+function poser(id, texte) { const n = $(id); if (n) n.textContent = texte; }
+
+function renderDeals() {
+  const ul = $('deals-list');
+  if (!ul) return;
+  ul.innerHTML = '';
+  const d = data.deals;
+  if (!d || !d.deals || !d.deals.length) {
+    const li = document.createElement('li'); li.className = 'empty';
+    li.textContent = getServer().configured ? 'Aucun deal suivi' : 'Relie un serveur Jarvis pour voir tes deals';
+    ul.appendChild(li);
+    poser('deals-summary', '—'); poser('deals-enjeu', '—'); poser('deals-signe', '—');
+    return;
+  }
+  poser('deals-enjeu', EUROS(d.totaux.ouvert));
+  poser('deals-signe', EUROS(d.totaux.gagne));
+  poser('deals-summary', `${d.totaux.ouverts}`);
+
+  const relances = new Set((d.relances || []).map((r) => r.id));
+  for (const deal of d.deals.slice(0, 12)) {
+    const li = document.createElement('li');
+    li.className = `deal-li c-${ETAPE_COULEUR[deal.etape] || 'dim'}${relances.has(deal.id) ? ' relance' : ''}`;
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = deal.nom;
+    const m = document.createElement('span'); m.className = 'm'; m.textContent = deal.montant ? EUROS(deal.montant) : '';
+    const e = document.createElement('span'); e.className = 'e'; e.textContent = (d.etapes && d.etapes[deal.etape]) || deal.etape;
+    li.append(n, m, e);
+    ul.appendChild(li);
+  }
+}
+
+async function refreshDeals() {
+  const d = await fetchDeals();
+  /* Un appel qui échoue ne doit pas effacer ce qui est déjà affiché : on garde
+     la dernière photographie connue jusqu'à la suivante. */
+  if (d && d.deals) { data.deals = d; renderDeals(); }
+}
+
 async function refreshAgenda() {
   if (!getServer().configured) return;
   try {
@@ -1748,6 +1814,15 @@ function appliquerEtat(etat) {
   if (change) { renderLog(); renderAgentsBar(); }
 }
 setInterval(refreshAgenda, 15000);
+setInterval(refreshDeals, 15000);
+/* Premier chargement. L'adresse du serveur peut n'être connue qu'après la
+   réponse de /api/sante, et la séquence d'allumage occupe le fil : on réessaie
+   quelques fois de plus en plus tard, plutôt que d'attendre le premier
+   battement et de laisser un quart de minute d'écran creux. */
+[400, 1200, 3000, 6000, 10000, 20000].forEach((ms) => setTimeout(() => {
+  if (!data.agenda.length) refreshAgenda().catch(() => {});
+  if (!data.deals) refreshDeals().catch(() => {});
+}, ms));
 
 function renderMemory() { const ul = $('memory-list'); ul.innerHTML = ''; data.memory.forEach((m) => { const li = document.createElement('li'); li.textContent = m; ul.appendChild(li); }); $('memory-summary').textContent = `${data.memory.length} éléments`; }
 function showAgentDetail(a) {
@@ -1782,6 +1857,7 @@ document.addEventListener('DOMContentLoaded', () => {});
     const events = await fetchAgenda();
     if (events) { data.agenda = events; renderAgenda(); openPanel('agenda'); api.appendLog(null, `Agenda relié : ${events.length} rendez-vous`); }
     else if (getServer().configured) api.appendLog(null, "Serveur injoignable ou code refusé.");
+    await refreshDeals();
   });
   $('llm-key').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') $('llm-connect').click(); });
   $('llm-connect').addEventListener('click', () => { const st = getLLM(); if (st.configured) { setLLM({ apiKey: '' }); $('llm-key').value = ''; } else { const k = $('llm-key').value.trim(); if (!k) { $('llm-status').textContent = 'Colle d\'abord une clé API Anthropic'; return; } setLLM({ apiKey: k }); $('llm-key').value = ''; } renderJarvisPanel(); });
@@ -1796,7 +1872,7 @@ function closeAgentsDrop() { el.agentsDrop.classList.remove('open'); el.agentsTo
 el.agentsToggle.addEventListener('click', () => { const open = !el.agentsDrop.classList.contains('open'); el.agentsDrop.classList.toggle('open', open); el.agentsToggle.setAttribute('aria-expanded', String(open)); });
 el.agentsAll.addEventListener('change', renderAgentsBar);
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#agentsbar')) closeAgentsDrop(); });
-function renderAll() { el.titleMain.textContent = data.title; el.titleSub.textContent = data.subtitle; renderMission(); renderPipeline(); renderCosts(); renderUsage(); renderPreview(); renderDelivery(); renderValidation(); renderLog(); renderAlerts(); renderMemory(); renderAgentsBar(); renderJarvisPanel(); renderAgenda(); }
+function renderAll() { el.titleMain.textContent = data.title; el.titleSub.textContent = data.subtitle; renderMission(); renderPipeline(); renderCosts(); renderUsage(); renderPreview(); renderDelivery(); renderValidation(); renderLog(); renderAlerts(); renderMemory(); renderAgentsBar(); renderJarvisPanel(); renderAgenda(); renderDeals(); }
 
 /* légendes (survol / focus) : HTML net, ligne de rappel, point d'ancrage */
 const callouts = { hover: makeCallout(), focus: makeCallout() };
@@ -2040,7 +2116,7 @@ const api = {
   },
   delegate(agentId, task) { const r = delegate(agentId, task); if (r) api.speak(r.reply); return r ? r.reply : null; },
   getPrompts, setPrompt, setPrompts, resetPrompts, setLLM, getLLM, getServer, fetchAgenda, fetchEtat,
-  setServer(opts) { const out = setServer(opts); refreshAgenda(); return out; },
+  setServer(opts) { const out = setServer(opts); refreshAgenda(); refreshDeals(); return out; },
   onCommand: null,
   setAlerts(list) { data.alerts = list || []; renderAlerts(); }, setMemory(list) { data.memory = list || []; renderMemory(); }, setValidation(list) { data.validation = list || []; renderValidation(); },
   focusAgent, focusEcosystem, overview: goOverview, openCommand, closeCommand,
@@ -2152,6 +2228,15 @@ async function fetchEtat() {
   const out = await res.json();
   if (out.fuseau) { remote.timeZone = out.fuseau; data.agendaTimeZone = out.fuseau; }
   return out;
+}
+/* Les deals vivent sur le serveur : la console les affiche, elle ne les tient pas. */
+async function fetchDeals() {
+  if (!remote.url) return null;
+  try {
+    const res = await fetch(`${remote.url}/api/deals`, { headers: remote.code ? { 'X-Jarvis-Code': remote.code } : {}, credentials: 'same-origin' });
+    if (!res.ok) return null;
+    return res.json();
+  } catch (_) { return null; }
 }
 async function fetchAgenda() {
   if (!remote.url) return null;

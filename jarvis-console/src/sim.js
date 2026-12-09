@@ -6,7 +6,7 @@ import { agentsById, agents } from './agents.js';
 import { LINK_STYLE, linksByKey, spawnRocket, pathToAgent } from './links.js';
 import { cam, focusAgent, focusEcosystem, goOverview, post, buildPost, perf } from './camera.js';
 import { askJarvis, delegate, getPrompts, setPrompt, setPrompts, resetPrompts, setLLM, getLLM, setServer, getServer, fetchAgenda, fetchEtat } from './brain.js';
-import { STATE_LABEL, renderMission, renderCosts, renderUsage, renderPipeline, renderValidation, renderLog, renderAlerts, renderMemory, renderAgentsBar, showAgentDetail, renderAll, showAnswer, speakText, openCommand, closeCommand, renderAgenda, refreshAgenda } from './hud.js';
+import { STATE_LABEL, renderMission, renderCosts, renderUsage, renderPipeline, renderValidation, renderLog, renderAlerts, renderMemory, renderAgentsBar, showAgentDetail, renderAll, showAnswer, speakText, openCommand, closeCommand, renderAgenda, refreshAgenda, refreshDeals } from './hud.js';
 
 /* ------------------------------------------------------------------ états, transferts, simulation */
 const sim = { enabled: !DEBUG.noSim, next: 9.5, nextToggle: 14, external: false };
@@ -107,7 +107,7 @@ const api = {
   },
   delegate(agentId, task) { const r = delegate(agentId, task); if (r) api.speak(r.reply); return r ? r.reply : null; },
   getPrompts, setPrompt, setPrompts, resetPrompts, setLLM, getLLM, getServer, fetchAgenda, fetchEtat,
-  setServer(opts) { const out = setServer(opts); refreshAgenda(); return out; },
+  setServer(opts) { const out = setServer(opts); refreshAgenda(); refreshDeals(); return out; },
   onCommand: null,
   setAlerts(list) { data.alerts = list || []; renderAlerts(); }, setMemory(list) { data.memory = list || []; renderMemory(); }, setValidation(list) { data.validation = list || []; renderValidation(); },
   focusAgent, focusEcosystem, overview: goOverview, openCommand, closeCommand,

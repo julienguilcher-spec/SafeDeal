@@ -221,3 +221,19 @@ textarea::placeholder, #llm-key::placeholder { color: var(--fg-25); }
 #fallback .acts { display: flex; gap: 28px; justify-content: center; margin-top: 10px; }
 #fallback .acts button { font-size: 10px; letter-spacing: .22em; text-transform: uppercase; color: #fff; padding-bottom: 3px; border-bottom: 1px solid var(--line-strong); }
 #fallback .acts button:hover { border-bottom-color: #fff; }
+
+/* ---------------------------------------------------- panneau deals */
+.deals-chiffres { display: flex; gap: 22px; margin-bottom: 11px; }
+.deals-chiffres b { display: block; font-size: 15px; font-weight: 300; color: var(--fg); letter-spacing: -.01em; }
+.deals-chiffres i { display: block; margin-top: 2px; font-size: 9px; font-style: normal; letter-spacing: .16em; text-transform: uppercase; color: var(--fg-40); }
+
+#deals-list li.deal-li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 4px 0 5px; border-top: 1px solid var(--line); }
+#deals-list li.deal-li:first-child { border-top: 0; }
+#deals-list li.deal-li .n { color: var(--fg); }
+#deals-list li.deal-li .m { color: var(--fg-60); text-align: right; white-space: nowrap; }
+#deals-list li.deal-li .e { grid-column: 1 / -1; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--fg-40); }
+#deals-list li.c-accent .e { color: var(--studio); }
+#deals-list li.c-amber .e { color: var(--amber); }
+#deals-list li.c-green .e { color: var(--redacteur); }
+#deals-list li.deal-li.relance .n::after { content: ' ·'; color: var(--amber); }
+#deals-list li.deal-li.relance .e::after { content: ' · à relancer'; color: var(--amber); }
