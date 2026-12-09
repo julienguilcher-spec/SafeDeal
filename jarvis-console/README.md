@@ -85,7 +85,7 @@ j.updateMission({ project: '…', progress: 0.55, step: 'Contenus', elapsed: 900
 j.appendLog('qa', 'Tests responsive terminés');
 j.speak('Les tests sont terminés.');            // affiché sous le cœur et lu à voix haute
 j.onCommand = (texte) => 'réponse';             // optionnel : court-circuite Jarvis (chaîne ou Promise)
-j.setLLM({ apiKey: 'sk-ant-…', model: 'claude-opus-5-5' }); j.getLLM();
+j.setLLM({ apiKey: 'sk-ant-…', model: 'claude-haiku-5-5' }); j.getLLM();
 j.setServer({ url: 'https://jarvis.exemple.com', code: '…' }); j.getServer(); j.fetchAgenda();
 j.focusAgent('veille'); j.focusEcosystem('kcl'); j.overview(); j.openCommand();
 j.setSimulation(false);                          // coupe la démo (coupée automatiquement au premier updateAgent externe)

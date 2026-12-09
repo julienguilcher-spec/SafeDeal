@@ -5,7 +5,7 @@ import { sendMail, mailConfigured } from './mail.js';
 import { AGENTS, JARVIS_PROMPT, byId, agentPrompt, ECOSYSTEMS } from './agents.js';
 import * as etat from './etat.js';
 
-const MODEL = process.env.JARVIS_MODEL || 'claude-opus-5-5';
+const MODEL = process.env.JARVIS_MODEL || 'claude-haiku-5-5';
 const TZ = process.env.JARVIS_TIMEZONE || 'Europe/Paris';
 let client = null;
 function getClient() {

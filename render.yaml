@@ -21,7 +21,7 @@ services:
       - key: JARVIS_TIMEZONE
         value: Europe/Paris
       - key: JARVIS_MODEL
-        value: claude-opus-5-5
+        value: claude-haiku-5-5
       - key: JARVIS_ACCESS_CODE
         sync: false
       - key: JARVIS_CALENDAR_KEY

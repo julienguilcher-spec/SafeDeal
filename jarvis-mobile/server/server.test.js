@@ -124,11 +124,11 @@ test('avec une clé, la boucle d’outils inscrit l’événement puis répond',
   assert.ok(ajout, 'l’outil a bien été exécuté');
   assert.equal(ajout.event.title, 'Signature Dupont');
   // la requête envoyée à Claude doit être conforme
-  assert.equal(lastRequest.model, 'claude-opus-5-5');
+  assert.equal(lastRequest.model, 'claude-haiku-5-5');
   assert.ok(Array.isArray(lastRequest.tools) && lastRequest.tools.length >= 6);
   assert.ok(lastRequest.tools.every((t) => t.strict === true && t.input_schema.additionalProperties === false));
   assert.equal(lastRequest.output_config.effort, 'low');
-  assert.equal(lastRequest.thinking, undefined, 'pas de paramètre thinking sur Opus 5.5');
+  assert.equal(lastRequest.thinking, undefined, 'pas de paramètre thinking sur Haiku 5.5');
   assert.equal(lastRequest.tool_choice, undefined, 'pas de forçage d’outil');
   assert.match(lastRequest.system, /Nous sommes/);
 });
