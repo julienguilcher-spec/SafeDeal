@@ -1,0 +1,123 @@
+# Jarvis mobile
+
+Parler à Jarvis et à ses agents depuis le téléphone, tenir un agenda, envoyer un message.
+Un petit serveur Node sert une page installable sur l'écran d'accueil de l'iPhone. Le serveur détient
+la clé API, les accès au courriel et l'agenda : rien de sensible ne descend sur le téléphone.
+
+```
+jarvis-mobile/
+  server/    serveur HTTP, agenda, outils de Jarvis, envoi de courriel
+  public/    la page installable (conversation, dictée, agenda)
+```
+
+## Démarrer
+
+```bash
+npm install
+```
+
+```bash
+cp .env.example .env
+```
+
+Renseigne au minimum `JARVIS_ACCESS_CODE` et `JARVIS_CALENDAR_KEY` (deux mots de passe longs, différents).
+Ajoute `ANTHROPIC_API_KEY` pour une vraie conversation ; sans clé, Jarvis fonctionne quand même en mode local :
+il tient l'agenda et répartit les tâches, par règles.
+
+```bash
+npm start
+```
+
+Le serveur affiche son adresse. Ouvre-la dans un navigateur, entre le code d'accès.
+
+## Mettre en ligne
+
+Le téléphone doit joindre le serveur, donc il faut une adresse publique en HTTPS. Trois voies, de la plus simple à la plus autonome :
+
+| Voie | Pour qui | En deux mots |
+|---|---|---|
+| Railway, Render ou Fly | le plus simple | Connecte le dépôt, dossier racine `jarvis-mobile`, commande `npm start`, ajoute les variables du fichier `.env`. Prends une offre avec disque persistant, sinon l'agenda repart à zéro à chaque redéploiement. |
+| Un petit serveur à toi | contrôle total | `npm install`, `npm start`, et un reverse proxy en HTTPS devant. |
+| Ton Mac | essai rapide | `npm start`, puis un tunnel (`cloudflared tunnel --url http://localhost:8787`) pour obtenir une adresse publique le temps d'un test. |
+
+Le dossier `data/` contient l'agenda. C'est lui qu'il faut conserver entre deux déploiements.
+
+Vercel ne convient pas tel quel : ses fonctions n'ont pas de disque persistant.
+
+## Sur l'iPhone
+
+1. Ouvre l'adresse du serveur dans Safari.
+2. Bouton Partager, puis **Sur l'écran d'accueil**. L'icône Jarvis apparaît, et l'application s'ouvre en plein écran, sans barre de navigateur.
+3. Entre le code d'accès une fois. Il est retenu.
+
+Le micro et la lecture à voix haute exigent HTTPS, sauf en `localhost`.
+
+## L'agenda dans l'application Calendrier d'Apple
+
+Dans l'application, ouvre **Réglages**, section « Agenda sur l'iPhone », puis **Ouvrir dans Calendrier**.
+iOS propose de s'abonner, et tous les rendez-vous inscrits par Jarvis apparaissent ensuite dans l'application
+Calendrier, sur l'iPhone, le Mac et la Watch, sans rien faire de plus. iOS rafraîchit l'abonnement tout seul,
+en général toutes les quinze minutes à une heure.
+
+L'abonnement est en lecture seule : Jarvis écrit, le Calendrier affiche. Pour ajouter un rendez-vous, parle à Jarvis
+ou utilise l'onglet Agenda.
+
+L'adresse du flux contient `JARVIS_CALENDAR_KEY` : quiconque l'a peut lire ton agenda. Ne la publie pas.
+
+## Parler
+
+- Appuie sur le micro et parle. Jarvis envoie tout seul après une courte pause.
+- Un deuxième appui sur le micro envoie immédiatement.
+- Le micro se coupe pendant que Jarvis répond, pour qu'il ne s'entende pas parler.
+- Le sélecteur en haut à gauche choisit l'interlocuteur : Jarvis, ou l'un des dix-neuf agents.
+
+Exemples qui fonctionnent sans rien configurer :
+
+- « Note la signature du contrat Martin jeudi à 15h »
+- « Déjeuner avec Dupont vendredi à 13h »
+- « Rappelle-moi d'appeler le fournisseur dans 3 jours »
+- « Qu'est-ce que j'ai cette semaine ? »
+- « Demande au Design de refaire la maquette mobile »
+
+Avec une clé API, Jarvis comprend des formulations libres, croise l'agenda, et peut envoyer un courriel.
+
+## Courriel
+
+Renseigne `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` et `MAIL_DEFAULT_TO`.
+Avec Gmail, crée un **mot de passe d'application** dans ton compte Google et mets-le dans `SMTP_PASS` :
+le mot de passe habituel est refusé. Sans ces variables, Jarvis ne propose pas d'envoyer de message.
+
+## Relier la console 3D
+
+Dans la console, panneau **JARVIS**, renseigne l'adresse du serveur et son code d'accès, puis **Relier**.
+La console utilise alors le serveur comme cerveau : la clé API reste sur le serveur, et le panneau **AGENDA**
+affiche le même agenda que le téléphone.
+
+## Interface de programmation
+
+Toutes les routes `/api/` exigent l'en-tête `X-Jarvis-Code`, sauf `/api/sante`. Le flux calendrier utilise sa propre clé.
+
+| Route | Effet |
+|---|---|
+| `GET /api/sante` | état du serveur : cerveau, courriel, fuseau, nombre d'événements |
+| `POST /api/chat` | `{ message, agent, history }` → `{ reply, actions, agenda }` |
+| `GET /api/agenda` | prochains événements |
+| `POST /api/agenda` | `{ texte }` en français, ou `{ titre, debut, duree_minutes }` |
+| `PATCH /api/agenda/:id` | déplacer ou modifier |
+| `DELETE /api/agenda/:id` | supprimer |
+| `GET /api/agents` | les dix-neuf agents et leurs écosystèmes |
+| `GET /api/calendrier` | adresse d'abonnement, clé comprise |
+| `POST /api/mail` | `{ destinataire, sujet, corps }` |
+| `GET /calendar.ics?key=…` | flux iCalendar |
+
+Outils que Claude peut déclencher de lui-même : inscrire, déplacer ou supprimer un événement, lire l'agenda,
+envoyer un courriel, confier une tâche à un agent.
+
+## Tests
+
+```bash
+npm test
+```
+
+Vingt-huit tests : lecture des dates en français, conformité du flux iCalendar, routes du serveur, code d'accès,
+et la boucle d'outils de Claude vérifiée contre un faux service, sans dépenser de crédit.

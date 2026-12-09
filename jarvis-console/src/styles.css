@@ -161,8 +161,28 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 #mic.live { border-color: var(--accent); box-shadow: 0 0 14px rgba(154,217,234,.45); }
 #mic[disabled] { opacity: .35; cursor: default; }
 #mic svg { width: 13px; height: 13px; }
-#answer { position: absolute; left: 0; top: 0; width: 420px; transform: translateX(-50%); text-align: center; font-size: 14.5px; font-weight: 300; letter-spacing: .03em; line-height: 1.5; color: #fff; opacity: 0; transition: opacity .5s ease; pointer-events: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* fil de conversation sous le cœur : on voit ce qu'on a demandé et ce qui est en cours */
+#answer { position: absolute; left: 0; top: 0; width: 460px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 7px; opacity: 0; transition: opacity .45s ease; pointer-events: none; }
 #answer.show { opacity: 1; }
+#answer .turn { display: flex; gap: 10px; align-items: baseline; line-height: 1.5; }
+#answer .turn .who { flex: 0 0 auto; font-size: 9.5px; letter-spacing: .22em; text-transform: uppercase; color: var(--fg-40); padding-top: 2px; min-width: 52px; }
+#answer .turn .what { flex: 1; font-size: 14px; font-weight: 300; letter-spacing: .02em; }
+#answer .turn.me .what { color: var(--fg-60); }
+#answer .turn.jarvis .what { color: #fff; }
+#answer .turn.jarvis .who { color: var(--accent); }
+#answer .turn.pending .what { display: inline-flex; gap: 5px; align-items: center; height: 20px; }
+#answer .turn.pending .what i { width: 4px; height: 4px; border-radius: 50%; background: var(--accent); opacity: .3; animation: think 1.1s ease-in-out infinite; }
+#answer .turn.pending .what i:nth-child(2) { animation-delay: .16s; }
+#answer .turn.pending .what i:nth-child(3) { animation-delay: .32s; }
+@keyframes think { 0%, 100% { opacity: .25; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
+#send { width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); display: inline-flex; align-items: center; justify-content: center; color: #fff; transition: border-color .2s ease, opacity .2s ease, background .2s ease; }
+#send:hover { border-color: #fff; }
+#send svg { width: 14px; height: 14px; }
+#send.ready { border-color: var(--accent); color: var(--accent); }
+#command.busy #send { opacity: .35; pointer-events: none; }
+#command.busy #command-input { color: var(--fg-60); }
+#mic.live { border-color: var(--accent); box-shadow: 0 0 14px rgba(154,217,234,.45); animation: mic-pulse 1.6s ease-in-out infinite; }
+@keyframes mic-pulse { 0%, 100% { box-shadow: 0 0 10px rgba(154,217,234,.3); } 50% { box-shadow: 0 0 20px rgba(154,217,234,.7); } }
 
 /* boot */
 #boot-veil { position: fixed; inset: 0; background: #000; pointer-events: none; opacity: 1; transition: opacity 1.6s ease; z-index: 3; }

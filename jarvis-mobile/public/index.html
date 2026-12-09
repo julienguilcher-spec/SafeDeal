@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<title>Jarvis</title>
+<meta name="description" content="Parler à Jarvis et à ses agents, tenir l'agenda, envoyer un message.">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jarvis">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@200;300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div id="gate" class="gate">
+  <form id="gate-form">
+    <h1>JARVIS</h1>
+    <p class="hint">Entre le code d'accès.</p>
+    <input id="gate-code" type="password" inputmode="text" autocomplete="current-password" placeholder="Code" aria-label="Code d'accès">
+    <button type="submit" id="gate-go">Entrer</button>
+    <p class="err" id="gate-err"></p>
+  </form>
+</div>
+
+<main id="app" hidden>
+  <header id="top">
+    <button id="who" class="who" aria-haspopup="listbox" aria-expanded="false"><span id="who-name">Jarvis</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div class="tabs" role="tablist">
+      <button id="tab-chat" class="tab on" role="tab" aria-selected="true">Conversation</button>
+      <button id="tab-agenda" class="tab" role="tab" aria-selected="false">Agenda</button>
+    </div>
+    <button id="settings-btn" class="icon" aria-label="Réglages"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></button>
+  </header>
+
+  <div id="agents-sheet" class="sheet" hidden><ul id="agents-list" role="listbox"></ul></div>
+
+  <section id="view-chat" class="view on">
+    <div id="thread" aria-live="polite"></div>
+  </section>
+
+  <section id="view-agenda" class="view">
+    <div id="agenda-list"></div>
+    <form id="agenda-add">
+      <input id="agenda-text" type="text" placeholder="Déjeuner Dupont vendredi à 13h" aria-label="Nouvel événement" autocomplete="off">
+      <button type="submit" aria-label="Ajouter">Ajouter</button>
+    </form>
+  </section>
+
+  <footer id="bar">
+    <button id="mic" class="round" aria-label="Dicter"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    <input id="input" type="text" placeholder="Parle à Jarvis" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" aria-label="Message">
+    <button id="send" class="round primary" aria-label="Envoyer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
+  </footer>
+</main>
+
+<div id="settings" class="sheet full" hidden>
+  <div class="sheet-head"><span>Réglages</span><button id="settings-close" class="icon" aria-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="sheet-body">
+    <div class="row"><span class="k">Cerveau</span><span class="v" id="st-brain">…</span></div>
+    <div class="row"><span class="k">Courriel</span><span class="v" id="st-mail">…</span></div>
+    <div class="row"><span class="k">Fuseau</span><span class="v" id="st-tz">…</span></div>
+    <div class="row"><span class="k">Événements</span><span class="v" id="st-count">…</span></div>
+    <label class="row toggle"><span class="k">Lire les réponses à voix haute</span><input type="checkbox" id="st-voice" checked></label>
+    <div class="block">
+      <span class="k">Agenda sur l'iPhone</span>
+      <p class="hint">Ouvre ce lien sur le téléphone : l'application Calendrier propose de s'abonner, et les rendez-vous ajoutés par Jarvis apparaissent ensuite tout seuls.</p>
+      <div class="copyline"><input id="st-ics" readonly aria-label="Adresse du calendrier"><button id="st-ics-copy">Copier</button></div>
+      <a id="st-ics-open" class="linkbtn" href="#">Ouvrir dans Calendrier</a>
+    </div>
+    <button id="st-logout" class="linkbtn danger">Oublier le code sur cet appareil</button>
+  </div>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

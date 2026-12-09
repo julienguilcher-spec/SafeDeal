@@ -109,6 +109,7 @@ const data = {
   validation: [{ id: 'v1', text: 'Valider la maquette de la page produit (v3)', agent: 'design' }, { id: 'v2', text: 'Autoriser l\'accès administrateur à la boutique', agent: 'admin' }],
   log: [],
   alerts: [{ level: 'warn', text: 'Admin Shopify attend une validation depuis 12 min' }, { level: 'info', text: 'Budget mensuel consommé à 61 %' }],
+  agenda: [], agendaTimeZone: '',
   memory: ['Client : Maison Albane, ton éditorial sobre', 'Palette validée : ivoire, graphite, vert sauge', 'Livraison attendue le 7 novembre', 'Préférence : pas de pop-up promotionnel'],
 };
 const agentById = (id) => data.agents.find((a) => a.id === id);

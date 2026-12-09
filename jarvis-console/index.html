@@ -117,10 +117,16 @@
       <button class="panel-head"><span class="panel-title">Mémoire</span><span class="panel-summary" id="memory-summary"></span></button>
       <div class="panel-body"><div><div class="panel-inner"><ul id="memory-list" class="list"></ul></div></div></div>
     </section>
+    <section class="panel" id="panel-agenda" data-panel="agenda">
+      <button class="panel-head"><span class="panel-title">Agenda</span><span class="panel-summary" id="agenda-summary"></span></button>
+      <div class="panel-body"><div><div class="panel-inner"><ul id="agenda-list" class="list"></ul></div></div></div>
+    </section>
     <section class="panel" id="panel-jarvis" data-panel="jarvis">
       <button class="panel-head"><span class="panel-title">Jarvis</span><span class="panel-summary" id="jarvis-summary"></span></button>
       <div class="panel-body"><div><div class="panel-inner">
         <div class="row block"><span class="k">Prompt général</span><textarea id="jarvis-prompt" rows="4" spellcheck="false"></textarea><span class="acts"><button class="ok" id="jarvis-prompt-save">Enregistrer</button><button id="jarvis-prompt-reset">Prompts par défaut</button><span class="hint" id="jarvis-prompt-state"></span></span></div>
+        <div class="row block"><span class="k">Serveur Jarvis</span><input id="srv-url" type="url" autocomplete="off" placeholder="https://jarvis.exemple.com"><span class="hint">Avec un serveur, la clé reste chez lui et l'agenda est partagé avec le téléphone.</span></div>
+        <div class="row block"><span class="k">Code du serveur</span><span class="inline"><input id="srv-code" type="password" autocomplete="off" placeholder="Code d'accès"><button class="ok" id="srv-save">Relier</button></span></div>
         <div class="row"><span class="k">Modèle</span><select id="llm-model"></select></div>
         <div class="row block"><span class="k">Clé API Anthropic</span><span class="inline"><input id="llm-key" type="password" autocomplete="off" placeholder="sk-ant-…"><button class="ok" id="llm-connect">Connecter</button></span></div>
         <div class="row block"><span class="hint" id="llm-status"></span></div>
@@ -129,10 +135,11 @@
   </aside>
 
   <div id="command">
-    <input id="command-input" type="text" placeholder="Parle à Jarvis" autocomplete="off" spellcheck="false">
-    <button id="mic" aria-label="Microphone" title="Microphone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    <input id="command-input" type="text" placeholder="Parle à Jarvis" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="send">
+    <button id="mic" aria-label="Dicter" title="Dicter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    <button id="send" aria-label="Envoyer" title="Envoyer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
   </div>
-  <div id="answer"></div>
+  <div id="answer" aria-live="polite"></div>
 </div>
 <script>
 /* garde-fou de chargement : fonctionne même si les modules ne se chargent pas */

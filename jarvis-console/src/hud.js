@@ -6,14 +6,15 @@ import { CORE_POS, jarvis } from './core.js';
 import { agentsById } from './agents.js';
 import { focusAgent } from './camera.js';
 import { api, applyAgentPatch } from './sim.js';
-import { getPrompts, setPrompt, promptLabel, setLLM, getLLM, MODELS, resetPrompts } from './brain.js';
+import { getPrompts, setPrompt, promptLabel, setLLM, getLLM, MODELS, resetPrompts, setServer, getServer, fetchAgenda } from './brain.js';
+import * as voice from './voice.js';
 
 /* ------------------------------------------------------------------ HUD : lecture holographique, sans cadre */
 const hud = $('hud');
 const el = {
   date: $('date'), time: $('time'), fps: $('fps'), statusDot: $('status-dot'), statusText: $('status-text'), titleMain: $('title-main'), titleSub: $('title-sub'),
   agentsCount: $('agents-count'), agentsCountLabel: $('agents-count-label'), agentsToggle: $('agents-toggle'), agentsDrop: $('agents-drop'), agentsList: $('agents-list'), agentsAll: $('agents-all'),
-  command: $('command'), commandInput: $('command-input'), mic: $('mic'), answer: $('answer'), labels: $('labels'), leaders: $('leaders'),
+  command: $('command'), commandInput: $('command-input'), mic: $('mic'), send: $('send'), answer: $('answer'), labels: $('labels'), leaders: $('leaders'),
 };
 const ECO_CLASS = { studio: 'c-studio', kcl: 'c-kcl', redacteur: 'c-redacteur' };
 const STATE_LABEL = { idle: 'Inactif', working: 'En cours', waiting: 'En attente' };
@@ -62,6 +63,28 @@ function resolveValidation(id, ok) {
 }
 function renderLog() { const ul = $('live-list'); ul.innerHTML = ''; data.log.slice(-8).reverse().forEach((l) => { const li = document.createElement('li'); const ag = agentById(l.agent); li.innerHTML = `<time>${l.time}</time><span>${ag ? `<b class="${ECO_CLASS[ag.eco]}">${ag.name}</b> · ` : ''}${l.text}</span>`; ul.appendChild(li); }); $('live-summary').textContent = data.log.length ? data.log[data.log.length - 1].time : '·'; }
 function renderAlerts() { const ul = $('alerts-list'); ul.innerHTML = ''; if (!data.alerts.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'Aucune alerte'; ul.appendChild(li); } data.alerts.forEach((a) => { const li = document.createElement('li'); li.className = a.level === 'info' ? 'info' : ''; li.innerHTML = `<i></i><span>${a.text}</span>`; ul.appendChild(li); }); $('alerts-summary').textContent = data.alerts.length ? String(data.alerts.length) : '·'; }
+function renderAgenda() {
+  const ul = $('agenda-list'); ul.innerHTML = '';
+  const events = data.agenda || [];
+  if (!events.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = getServer().configured ? 'Aucun rendez-vous à venir' : 'Relie un serveur Jarvis pour voir ton agenda'; ul.appendChild(li); $('agenda-summary').textContent = '—'; return; }
+  const tz = data.agendaTimeZone || undefined;
+  const day = new Intl.DateTimeFormat('fr-FR', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' });
+  const hp = new Intl.DateTimeFormat('fr-FR', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false });
+  events.slice(0, 8).forEach((ev) => {
+    const d = new Date(ev.start); const [hh, mm] = hp.format(d).split(':');
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="n">${day.format(d)} · ${+hh} h${+mm ? ' ' + mm : ''}</span><span class="c">${ev.title}</span>`;
+    ul.appendChild(li);
+  });
+  $('agenda-summary').textContent = `${events.length}`;
+}
+/* L'agenda vient du serveur : on le rafraîchit doucement, et seulement s'il est relié. */
+async function refreshAgenda() {
+  if (!getServer().configured) return;
+  try { const events = await fetchAgenda(); if (events) { data.agenda = events; renderAgenda(); } } catch (_) {}
+}
+setInterval(refreshAgenda, 60000);
+
 function renderMemory() { const ul = $('memory-list'); ul.innerHTML = ''; data.memory.forEach((m) => { const li = document.createElement('li'); li.textContent = m; ul.appendChild(li); }); $('memory-summary').textContent = `${data.memory.length} éléments`; }
 function showAgentDetail(a) {
   const d = a.data; $('agent-name').textContent = d.name; $('agent-role').textContent = d.role; $('agent-eco').textContent = a.eco.name; const st = $('agent-state'); st.textContent = STATE_LABEL[d.state] || d.state; st.className = `state ${d.state}`;
@@ -74,8 +97,11 @@ function autoGrow(ta) { ta.style.height = 'auto'; ta.style.height = `${Math.min(
 function renderJarvisPanel() {
   const ta = $('jarvis-prompt'); if (document.activeElement !== ta) { ta.value = data.jarvisPrompt || ''; autoGrow(ta); }
   const sel = $('llm-model'); if (!sel.options.length) Object.keys(MODELS).forEach((id) => { const o = document.createElement('option'); o.value = id; o.textContent = MODELS[id]; sel.appendChild(o); });
-  const st = getLLM(); sel.value = st.model; $('llm-status').textContent = st.configured ? `Connecté à ${st.label} · la clé reste dans ce navigateur` : 'Mode local : réponses et délégation par règles, sans clé';
-  $('llm-connect').textContent = st.configured ? 'Déconnecter' : 'Connecter'; $('jarvis-summary').textContent = st.configured ? st.label : 'Mode local';
+  const st = getLLM(); sel.value = st.model;
+  const srv = getServer();
+  if (document.activeElement !== $('srv-url')) $('srv-url').value = srv.url;
+  $('llm-status').textContent = srv.configured ? `Relié au serveur ${srv.url}` : (st.configured ? `Connecté à ${st.label} · la clé reste dans ce navigateur` : 'Mode local : réponses et délégation par règles, sans clé');
+  $('llm-connect').textContent = st.configured ? 'Déconnecter' : 'Connecter'; $('jarvis-summary').textContent = srv.configured ? 'Serveur' : (st.configured ? st.label : 'Mode local');
 }
 document.addEventListener('DOMContentLoaded', () => {});
 (() => {
@@ -85,6 +111,14 @@ document.addEventListener('DOMContentLoaded', () => {});
   $('jarvis-prompt-save').addEventListener('click', () => { setPrompt('jarvis', jp.value); $('jarvis-prompt-state').textContent = 'Enregistré'; setTimeout(() => { $('jarvis-prompt-state').textContent = ''; }, 2500); });
   $('jarvis-prompt-reset').addEventListener('click', () => { resetPrompts(); renderJarvisPanel(); if (ta.dataset.agent) { const a = agentById(ta.dataset.agent); if (a) { ta.value = a.prompt; autoGrow(ta); } } $('jarvis-prompt-state').textContent = 'Prompts par défaut restaurés'; setTimeout(() => { $('jarvis-prompt-state').textContent = ''; }, 2500); });
   $('llm-model').addEventListener('change', (e) => { setLLM({ model: e.target.value }); renderJarvisPanel(); });
+  ['srv-url', 'srv-code'].forEach((id) => $(id).addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') $('srv-save').click(); }));
+  $('srv-save').addEventListener('click', async () => {
+    setServer({ url: $('srv-url').value, code: $('srv-code').value });
+    $('srv-code').value = ''; renderJarvisPanel();
+    const events = await fetchAgenda();
+    if (events) { data.agenda = events; renderAgenda(); openPanel('agenda'); api.appendLog(null, `Agenda relié : ${events.length} rendez-vous`); }
+    else if (getServer().configured) api.appendLog(null, "Serveur injoignable ou code refusé.");
+  });
   $('llm-key').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') $('llm-connect').click(); });
   $('llm-connect').addEventListener('click', () => { const st = getLLM(); if (st.configured) { setLLM({ apiKey: '' }); $('llm-key').value = ''; } else { const k = $('llm-key').value.trim(); if (!k) { $('llm-status').textContent = 'Colle d\'abord une clé API Anthropic'; return; } setLLM({ apiKey: k }); $('llm-key').value = ''; } renderJarvisPanel(); });
 })();
@@ -98,7 +132,7 @@ function closeAgentsDrop() { el.agentsDrop.classList.remove('open'); el.agentsTo
 el.agentsToggle.addEventListener('click', () => { const open = !el.agentsDrop.classList.contains('open'); el.agentsDrop.classList.toggle('open', open); el.agentsToggle.setAttribute('aria-expanded', String(open)); });
 el.agentsAll.addEventListener('change', renderAgentsBar);
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#agentsbar')) closeAgentsDrop(); });
-function renderAll() { el.titleMain.textContent = data.title; el.titleSub.textContent = data.subtitle; renderMission(); renderPipeline(); renderCosts(); renderUsage(); renderPreview(); renderDelivery(); renderValidation(); renderLog(); renderAlerts(); renderMemory(); renderAgentsBar(); renderJarvisPanel(); }
+function renderAll() { el.titleMain.textContent = data.title; el.titleSub.textContent = data.subtitle; renderMission(); renderPipeline(); renderCosts(); renderUsage(); renderPreview(); renderDelivery(); renderValidation(); renderLog(); renderAlerts(); renderMemory(); renderAgentsBar(); renderJarvisPanel(); renderAgenda(); }
 
 /* légendes (survol / focus) : HTML net, ligne de rappel, point d'ancrage */
 const callouts = { hover: makeCallout(), focus: makeCallout() };
@@ -128,21 +162,102 @@ function layoutCallout(c, other) {
 function updateLabels(hoverTarget) { layoutCallout(callouts.focus, null); const h = hoverTarget && hoverTarget.type === 'agent' && hoverTarget.agent !== callouts.focus.agent ? hoverTarget.agent : null; callouts.hover.agent = h; layoutCallout(callouts.hover, callouts.focus); }
 
 /* commande : « Parle à Jarvis » */
-const uiState = { commandOpen: false };
-function openCommand() { uiState.commandOpen = true; el.command.classList.add('open'); el.commandInput.focus(); requestAnimationFrame(() => el.commandInput.focus()); setTimeout(() => el.commandInput.focus(), 60); }
-function closeCommand() { uiState.commandOpen = false; el.command.classList.remove('open'); el.commandInput.blur(); stopListening(); }
-el.commandInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const txt = el.commandInput.value.trim(); if (txt) { el.commandInput.value = ''; api.ask(txt); } } });
-let answerTimer = 0;
-function showAnswer(text) { el.answer.textContent = text; el.answer.classList.add('show'); clearTimeout(answerTimer); answerTimer = setTimeout(() => el.answer.classList.remove('show'), 6500); }
-function speakText(text) {
-  jarvis.speakUntil = clock.t + Math.min(14, 1.2 + text.length * 0.065);
-  if (!('speechSynthesis' in window)) return;
-  try { window.speechSynthesis.cancel(); const ut = new SpeechSynthesisUtterance(text); ut.lang = 'fr-FR'; ut.rate = 1.0; ut.pitch = 0.95; const voices = window.speechSynthesis.getVoices(); const fr = voices.find((v) => /fr/i.test(v.lang) && /google|thomas|audrey|amelie|premium|enhanced/i.test(v.name)) || voices.find((v) => /fr/i.test(v.lang)); if (fr) ut.voice = fr; ut.onend = () => { jarvis.speakUntil = Math.min(jarvis.speakUntil, clock.t + 0.3); }; window.speechSynthesis.speak(ut); } catch (_) {}
+const uiState = { commandOpen: false, busy: false };
+const chat = { turns: [], hideTimer: 0 };
+
+function openCommand() {
+  uiState.commandOpen = true; el.command.classList.add('open');
+  renderChat();
+  el.commandInput.focus(); requestAnimationFrame(() => el.commandInput.focus()); setTimeout(() => el.commandInput.focus(), 60);
 }
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let recog = null;
-if (!SR) { el.mic.disabled = true; el.mic.title = 'Reconnaissance vocale indisponible dans ce navigateur'; }
-function stopListening() { if (recog) { try { recog.stop(); } catch (_) {} recog = null; } el.mic.classList.remove('live'); }
-el.mic.addEventListener('click', () => { if (!SR) return; if (recog) { stopListening(); return; } recog = new SR(); recog.lang = 'fr-FR'; recog.interimResults = true; recog.onresult = (ev) => { let txt = ''; for (const r of ev.results) txt += r[0].transcript; el.commandInput.value = txt; if (ev.results[ev.results.length - 1].isFinal) { stopListening(); el.commandInput.value = ''; api.ask(txt.trim()); } }; recog.onend = () => stopListening(); recog.onerror = () => stopListening(); el.mic.classList.add('live'); recog.start(); });
+function closeCommand() {
+  uiState.commandOpen = false; el.command.classList.remove('open'); el.commandInput.blur();
+  voice.stopListening(); voice.cancelSpeech();
+  scheduleChatHide();
+}
+
+/* Le fil garde les derniers échanges : on voit sa propre question partir, puis l'attente,
+   puis la réponse. Avant, la question disparaissait et rien ne bougeait pendant plusieurs secondes. */
+function renderChat() {
+  const shown = chat.turns.slice(-4);
+  el.answer.innerHTML = '';
+  shown.forEach((t) => {
+    const row = document.createElement('div');
+    row.className = `turn ${t.who}${t.pending ? ' pending' : ''}`;
+    const who = document.createElement('span'); who.className = 'who'; who.textContent = t.who === 'me' ? 'Toi' : 'Jarvis';
+    const what = document.createElement('span'); what.className = 'what';
+    if (t.pending) what.innerHTML = '<i></i><i></i><i></i>'; else what.textContent = t.text;
+    row.append(who, what); el.answer.appendChild(row);
+  });
+  el.answer.classList.toggle('show', shown.length > 0);
+  positionCommand();
+}
+function scheduleChatHide() {
+  clearTimeout(chat.hideTimer);
+  chat.hideTimer = setTimeout(() => { if (!uiState.commandOpen) el.answer.classList.remove('show'); }, 9000);
+}
+function pushTurn(who, text, pending) { chat.turns.push({ who, text, pending: !!pending }); if (chat.turns.length > 12) chat.turns.shift(); renderChat(); }
+function setBusy(on) { uiState.busy = on; el.command.classList.toggle('busy', on); }
+
+/* Affiche une réponse, qu'elle vienne du fil ou de l'API publique. */
+function showAnswer(text) {
+  const t = String(text || '').trim(); if (!t) return;
+  const last = chat.turns[chat.turns.length - 1];
+  if (last && last.pending) { last.pending = false; last.text = t; renderChat(); }
+  else pushTurn('jarvis', t, false);
+  clearTimeout(chat.hideTimer);
+  if (!uiState.commandOpen) scheduleChatHide();
+}
+
+/* Envoi : une requête à la fois, et toujours un retour immédiat à l'écran. */
+function sendCommand(raw) {
+  const text = String(raw === undefined ? el.commandInput.value : raw).trim();
+  if (!text || uiState.busy) return;
+  el.commandInput.value = ''; updateSendState();
+  voice.cancelSpeech();
+  pushTurn('me', text, false);
+  pushTurn('jarvis', '', true);
+  setBusy(true);
+  clearTimeout(chat.hideTimer);
+  Promise.resolve(api.ask(text))
+    .catch((e) => { console.warn(e); showAnswer("Je n'ai pas pu répondre. Réessaie."); })
+    .finally(() => { setBusy(false); if (uiState.commandOpen) el.commandInput.focus(); });
+}
+function updateSendState() { el.send.classList.toggle('ready', el.commandInput.value.trim().length > 0); }
+
+el.commandInput.addEventListener('input', updateSendState);
+el.commandInput.addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  if (e.key === 'Enter') { e.preventDefault(); sendCommand(); }
+  else if (e.key === 'Escape') { e.preventDefault(); closeCommand(); }
+});
+el.send.addEventListener('click', () => sendCommand());
+
+/* ---------------------------------------------------------------- voix */
+function speakText(text) {
+  const t = String(text || '').trim(); if (!t) return;
+  jarvis.speakUntil = clock.t + Math.min(14, 1.2 + t.length * 0.065);
+  voice.pauseForSpeech();                       // le micro ne doit pas entendre Jarvis
+  voice.speak(t, {
+    onEnd: () => {
+      jarvis.speakUntil = Math.min(jarvis.speakUntil, clock.t + 0.3);
+      if (uiState.commandOpen) voice.resumeAfterSpeech();
+    },
+  });
+}
+if (!voice.supported) { el.mic.disabled = true; el.mic.title = "Dictée indisponible dans ce navigateur (Chrome, Edge ou Safari requis)"; }
+el.mic.addEventListener('click', () => {
+  if (!voice.supported) return;
+  if (voice.isListening()) { voice.submitListening(); return; }   // deuxième appui : envoyer
+  voice.cancelSpeech();
+  const ok = voice.startListening({
+    onText: (txt) => { el.commandInput.value = txt; updateSendState(); },
+    onFinal: (txt) => { sendCommand(txt); },
+    onState: (on) => { el.mic.classList.toggle('live', on); },
+  });
+  if (!ok) { el.mic.title = "La dictée n'a pas pu démarrer : autorise le micro pour ce site"; }
+});
+
 function positionCommand() {
   const p = projectToScreen(CORE_POS.clone().add(new THREE.Vector3(0, 0.2, 0)), {}); const edge = projectToScreen(CORE_POS.clone().add(new THREE.Vector3(2.6, 0.2, 0)), {});
   const r = Math.max(60, Math.abs(edge.x - p.x)); const panelLeft = window.innerWidth - 40 - 300 - 30; const w = 360;
@@ -152,4 +267,4 @@ function positionCommand() {
   const ay = below ? y + 54 : Math.min(window.innerHeight - 80, p.y + r + 26); el.answer.style.transform = `translate(${Math.max(240, Math.min(panelLeft - 200, below ? x + 165 : p.x))}px, ${ay}px) translateX(-50%)`;
 }
 
-export { hud, el, ECO_CLASS, STATE_LABEL, openPanel, renderJarvisPanel, autoGrow, renderMission, renderPipeline, renderCosts, renderUsage, renderPreview, renderDelivery, renderValidation, renderLog, renderAlerts, renderMemory, showAgentDetail, renderAgentsBar, closeAgentsDrop, renderAll, callouts, setFocusLabel, projectToScreen, updateLabels, uiState, openCommand, closeCommand, showAnswer, speakText, stopListening, positionCommand };
+export { hud, el, ECO_CLASS, STATE_LABEL, openPanel, renderJarvisPanel, autoGrow, renderMission, renderPipeline, renderCosts, renderUsage, renderPreview, renderDelivery, renderValidation, renderLog, renderAlerts, renderMemory, renderAgenda, refreshAgenda, showAgentDetail, renderAgentsBar, closeAgentsDrop, renderAll, callouts, setFocusLabel, projectToScreen, updateLabels, uiState, openCommand, closeCommand, showAnswer, speakText, positionCommand, sendCommand, renderChat };

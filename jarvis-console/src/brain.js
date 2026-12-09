@@ -7,6 +7,7 @@ import { applyAgentPatch, triggerHandover, api, localAnswer } from './sim.js';
 
 const STORAGE_PROMPTS = 'jarvis.prompts';
 const STORAGE_LLM = 'jarvis.llm';
+const STORAGE_SERVER = 'jarvis.server';
 const MODELS = { 'claude-opus-5-5': 'Claude Opus 5.5', 'claude-sonnet-5-5': 'Claude Sonnet 5.5', 'claude-haiku-5-5': 'Claude Haiku 5.5' };
 
 /* ------------------------------------------------------------------ prompts par défaut */
@@ -48,6 +49,7 @@ const stored = loadJSON(STORAGE_PROMPTS, {});
 data.jarvisPrompt = typeof stored.__global === 'string' ? stored.__global : DEFAULT_GLOBAL_PROMPT;
 data.agents.forEach((a) => { a.prompt = typeof stored[a.id] === 'string' ? stored[a.id] : (DEFAULT_PROMPTS[a.id] || ''); });
 const llm = Object.assign({ apiKey: '', model: 'claude-opus-5-5' }, loadJSON(STORAGE_LLM, {}));
+const remote = Object.assign({ url: '', code: '', timeZone: '' }, loadJSON(STORAGE_SERVER, {}));
 data.llm = { configured: !!llm.apiKey, model: llm.model, label: MODELS[llm.model] || llm.model };
 
 function persistPrompts() { const out = { __global: data.jarvisPrompt }; data.agents.forEach((a) => { out[a.id] = a.prompt || ''; }); saveJSON(STORAGE_PROMPTS, out); }
@@ -62,7 +64,37 @@ function setLLM({ apiKey, model } = {}) {
   saveJSON(STORAGE_LLM, llm); data.llm = { configured: !!llm.apiKey, model: llm.model, label: MODELS[llm.model] || llm.model }; brain.client = null;
   return data.llm;
 }
-function getLLM() { return { configured: !!llm.apiKey, model: llm.model, label: MODELS[llm.model] || llm.model }; }
+function getLLM() { return { configured: !!llm.apiKey, model: llm.model, label: MODELS[llm.model] || llm.model, server: remote.url || '' }; }
+function setServer({ url, code } = {}) {
+  if (url !== undefined) remote.url = String(url || '').trim().replace(/\/+$/, '');
+  if (code !== undefined) remote.code = String(code || '').trim();
+  remote.timeZone = '';   // le fuseau sera relu au prochain accès
+  saveJSON(STORAGE_SERVER, remote);
+  return { url: remote.url, configured: !!remote.url };
+}
+function getServer() { return { url: remote.url, configured: !!remote.url }; }
+/* Demande au serveur Jarvis : il tient l'agenda, le courriel et la clé API. */
+async function askServer(text) {
+  const res = await fetch(`${remote.url}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(remote.code ? { 'X-Jarvis-Code': remote.code } : {}) },
+    body: JSON.stringify({ message: text, agent: 'jarvis' }),
+  });
+  if (!res.ok) throw new Error(res.status === 401 ? 'Code du serveur refusé' : `Serveur : ${res.status}`);
+  return res.json();
+}
+async function fetchAgenda() {
+  if (!remote.url) return null;
+  const res = await fetch(`${remote.url}/api/agenda`, { headers: remote.code ? { 'X-Jarvis-Code': remote.code } : {} });
+  if (!res.ok) return null;
+  const out = await res.json();
+  /* L'agenda vit dans le fuseau du serveur : sans cela, un navigateur réglé ailleurs
+     afficherait une heure décalée. */
+  if (!remote.timeZone) {
+    try { const s = await (await fetch(`${remote.url}/api/sante`)).json(); remote.timeZone = s.fuseau || ''; data.agendaTimeZone = remote.timeZone; } catch (_) {}
+  } else data.agendaTimeZone = remote.timeZone;
+  return out.events || [];
+}
 
 /* ------------------------------------------------------------------ délégation locale (sans modèle) */
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
@@ -207,8 +239,21 @@ async function askClaude(text) {
 }
 
 /* ------------------------------------------------------------------ point d'entrée : Jarvis répond */
-async function askJarvis(text) {
+async function askJarvisInner(text) {
   const q = String(text || '').trim(); if (!q) return '';
+  if (remote.url) {
+    try {
+      const out = await askServer(q);
+      (out.actions || []).forEach((a) => {
+        if (a.type === 'delegation' && agentById(a.agent)) delegate(a.agent, a.task, { origin: 'serveur' });
+      });
+      if (out.agenda) data.agenda = out.agenda;
+      return out.reply || '…';
+    } catch (e) {
+      console.warn('Jarvis : serveur injoignable, réponse locale.', e);
+      api.appendLog(null, `Serveur injoignable (${(e && e.message) || 'erreur'}), réponse locale.`);
+    }
+  }
   if (llm.apiKey) {
     try { const out = await askClaude(q); applyActions(out.actions || []); return out.reply || '…'; }
     catch (e) { console.warn('Jarvis : Claude indisponible, réponse locale.', e); api.appendLog(null, `Claude indisponible (${(e && e.message) ? e.message.slice(0, 80) : 'erreur'}), réponse locale.`); }
@@ -217,4 +262,6 @@ async function askJarvis(text) {
   return localAnswer(q);
 }
 
-export { askJarvis, delegate, getPrompts, setPrompt, setPrompts, resetPrompts, promptLabel, setLLM, getLLM, MODELS, DEFAULT_GLOBAL_PROMPT, DEFAULT_PROMPTS, findAgentIn };
+async function askJarvis(text) { return askJarvisInner(text); }
+
+export { askJarvis, setServer, getServer, fetchAgenda, delegate, getPrompts, setPrompt, setPrompts, resetPrompts, promptLabel, setLLM, getLLM, MODELS, DEFAULT_GLOBAL_PROMPT, DEFAULT_PROMPTS, findAgentIn };

@@ -43,6 +43,12 @@ Le micro exige une page servie en HTTPS ou en localhost (exigence des navigateur
 
 ## Parler à Jarvis et déléguer
 
+Clic sur le cœur : le champ « Parle à Jarvis » s'ouvre, avec un bouton micro et un bouton d'envoi.
+Le fil sous le cœur garde les derniers échanges : ta question part, trois points marquent l'attente,
+puis la réponse s'affiche et est lue à voix haute. Le micro se coupe pendant que Jarvis parle,
+sinon il s'entend et se répond à lui-même.
+
+
 Sans aucune configuration, Jarvis répond par règles : état de la mission, coûts, validations en attente, agents bloqués, et il **délègue** les tâches formulées en français :
 
 - « Demande au Design de refaire la maquette mobile » → le CEO du Studio délègue à Design (lien tracé, fusées, journal, état « en cours »).
@@ -51,6 +57,12 @@ Sans aucune configuration, Jarvis répond par règles : état de la mission, co�
 - « Vue d'ensemble », « montre-moi KCL », le nom d'un agent → la caméra vole.
 
 Avec une clé API Anthropic (panneau **JARVIS**, en bas de la colonne), les réponses et les décisions de délégation sont produites par Claude (Opus 5.5 par défaut, Sonnet 5.5 ou Haiku 5.5 au choix) à partir du prompt général, des prompts de chaque agent et de l'état complet de la console. La clé reste dans le navigateur (localStorage) ; ne l'utilise pas sur une page publique partagée. En cas d'échec réseau ou de clé invalide, Jarvis repasse en mode local et le signale dans le flux.
+
+## Relier un serveur Jarvis
+
+Panneau **JARVIS** : renseigne l'adresse d'un serveur `jarvis-mobile` et son code d'accès, puis **Relier**.
+La console utilise alors ce serveur comme cerveau, la clé API reste chez lui, et le panneau **AGENDA**
+affiche le même agenda que le téléphone. Sans serveur, la console fonctionne comme avant.
 
 ## Prompts des agents et des CEO
 
@@ -74,6 +86,7 @@ j.appendLog('qa', 'Tests responsive terminés');
 j.speak('Les tests sont terminés.');            // affiché sous le cœur et lu à voix haute
 j.onCommand = (texte) => 'réponse';             // optionnel : court-circuite Jarvis (chaîne ou Promise)
 j.setLLM({ apiKey: 'sk-ant-…', model: 'claude-opus-5-5' }); j.getLLM();
+j.setServer({ url: 'https://jarvis.exemple.com', code: '…' }); j.getServer(); j.fetchAgenda();
 j.focusAgent('veille'); j.focusEcosystem('kcl'); j.overview(); j.openCommand();
 j.setSimulation(false);                          // coupe la démo (coupée automatiquement au premier updateAgent externe)
 j.setQuality(2); j.getFPS(); j.backend; j.quality;
@@ -81,7 +94,7 @@ j.setQuality(2); j.getFPS(); j.backend; j.quality;
 
 États : `idle`, `working`, `waiting`. Identifiants d'agents : `ceo, design, constructeur, qa, admin, veille, business, publicite, commandes, ceo-kcl, veilleur-keats, planning, readings, controle-qualite, essais-coach, revision, videos, exos-maths-stats, redacteur`.
 
-Identifiants d'éléments du HUD : `mission-project`, `mission-progress`, `mission-gauge`, `mission-elapsed`, `mission-remaining`, `mission-agent`, `mission-step`, `pipeline-list`, `agent-name`, `agent-role`, `agent-eco`, `agent-state`, `agent-task`, `agent-actions`, `agent-cost`, `agent-prompt`, `agent-prompt-save`, `costs-total`, `costs-cap`, `costs-budget`, `costs-gauge`, `costs-agents`, `usage-input`, `usage-output`, `usage-sessions`, `usage-tools`, `preview-status`, `preview-url`, `preview-updated`, `delivery-date`, `delivery-status`, `delivery-items`, `validation-list`, `live-list`, `alerts-list`, `memory-list`, `jarvis-prompt`, `llm-model`, `llm-key`, `llm-connect`, `llm-status`, `agents-count`, `agents-list`, `command-input`, `mic`, `answer`, `fps`, `status-text`.
+Identifiants d'éléments du HUD : `mission-project`, `mission-progress`, `mission-gauge`, `mission-elapsed`, `mission-remaining`, `mission-agent`, `mission-step`, `pipeline-list`, `agent-name`, `agent-role`, `agent-eco`, `agent-state`, `agent-task`, `agent-actions`, `agent-cost`, `agent-prompt`, `agent-prompt-save`, `costs-total`, `costs-cap`, `costs-budget`, `costs-gauge`, `costs-agents`, `usage-input`, `usage-output`, `usage-sessions`, `usage-tools`, `preview-status`, `preview-url`, `preview-updated`, `delivery-date`, `delivery-status`, `delivery-items`, `validation-list`, `live-list`, `alerts-list`, `memory-list`, `jarvis-prompt`, `llm-model`, `llm-key`, `llm-connect`, `llm-status`, `agenda-list`, `srv-url`, `srv-code`, `agents-count`, `agents-list`, `command-input`, `mic`, `answer`, `fps`, `status-text`.
 
 ## Si l'ouverture bloque
 

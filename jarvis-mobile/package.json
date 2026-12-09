@@ -1,0 +1,17 @@
+{
+  "name": "jarvis-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Jarvis à distance : chat, agenda et envoi de mail depuis le téléphone.",
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "node --watch server/server.js",
+    "test": "node --test server/*.test.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.18.0",
+    "nodemailer": "10.6.5"
+  },
+  "engines": { "node": ">=20" }
+}

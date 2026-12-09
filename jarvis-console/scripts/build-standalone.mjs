@@ -7,9 +7,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const THREE_VERSION = JSON.parse(read('package.json')).dependencies.three;
 const SDK_VERSION = JSON.parse(read('package.json')).dependencies['@anthropic-ai/sdk'];
-const ORDER = ['data', 'engine', 'core', 'agents', 'links', 'camera', 'hud', 'sim', 'brain', 'main'];
+const ORDER = ['data', 'engine', 'core', 'agents', 'links', 'voice', 'camera', 'hud', 'sim', 'brain', 'main'];
 
-const tslNames = new Set(); const addonImports = new Set(); const bodies = [];
+const tslNames = new Set(); const addonImports = new Set(); const bodies = []; const namespaces = new Map();
 for (const name of ORDER) {
   let src = read(`src/${name}.js`);
   src = src.replace(/^import\s+'\.\/styles\.css';\s*$/m, '');
@@ -17,9 +17,24 @@ for (const name of ORDER) {
   src = src.replace(/^import \{([^}]*)\} from 'three\/tsl';\s*$/m, (_, names) => { names.split(',').map((s) => s.trim()).filter(Boolean).forEach((n) => tslNames.add(n)); return ''; });
   src = src.replace(/^import (\{[^}]*\}|\w+) from 'three\/addons\/[^']+';\s*$/gm, (line) => { addonImports.add(line.trim()); return ''; });
   src = src.replace(/^import \{[^}]*\} from '\.\/[\w-]+\.js';\s*$/gm, '');
+  /* « import * as voice from './voice.js' » : dans un fichier unique les modules sont
+     concaténés, alors on recrée l'espace de noms à partir des exports du module visé. */
+  src = src.replace(/^import \* as (\w+) from '\.\/([\w-]+)\.js';\s*$/gm, (_, ns, mod) => {
+    const target = read(`src/${mod}.js`);
+    const ex = target.match(/^export \{([^}]*)\};/m);
+    if (!ex) throw new Error(`Impossible de lire les exports de ${mod}.js`);
+    const names = ex[1].split(',').map((n) => n.trim().split(/\s+as\s+/).pop()).filter(Boolean);
+    namespaces.set(ns, names);
+    return '';
+  });
   src = src.replace(/^export \{[^}]*\};\s*$/gm, '');
   if (/^(import|export) /m.test(src)) throw new Error(`Import ou export résiduel dans ${name}.js`);
   bodies.push(`/* ===== ${name}.js ===== */\n${src.trim()}\n`);
+  for (const [ns, names] of namespaces) {
+    if (bodies.some((b) => b.includes(`const ${ns} = {`))) continue;
+    // on place l'espace de noms juste après le module qui le fournit
+    bodies.push(`const ${ns} = { ${names.join(', ')} };\n`);
+  }
 }
 const header = [
   "import * as THREE from 'three/webgpu';",

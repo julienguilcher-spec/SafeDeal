@@ -1,0 +1,148 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+
+const DATA = '/tmp/claude-0/s/787363605620/scratchpad/server-test';
+fs.rmSync(DATA, { recursive: true, force: true });
+process.env.JARVIS_DATA_DIR = DATA;
+process.env.JARVIS_ACCESS_CODE = 'code-de-test';
+process.env.JARVIS_CALENDAR_KEY = 'cle-cal';
+process.env.JARVIS_TIMEZONE = 'Europe/Paris';
+process.env.PORT = '0';
+
+/* Faux service Anthropic : permet de vérifier la boucle d'outils sans dépenser de crédit. */
+let fakeAnthropic, fakeURL, lastRequest = null, scenario = 'texte';
+before(async () => {
+  fakeAnthropic = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      lastRequest = JSON.parse(body || '{}');
+      const hasToolResult = (lastRequest.messages || []).some((m) => Array.isArray(m.content) && m.content.some((b) => b.type === 'tool_result'));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      if (scenario === 'outil' && !hasToolResult) {
+        res.end(JSON.stringify({ id: 'msg_1', type: 'message', role: 'assistant', model: 'test', stop_reason: 'tool_use', usage: { input_tokens: 1, output_tokens: 1 },
+          content: [{ type: 'tool_use', id: 'tu_1', name: 'ajouter_evenement', input: { titre: 'Signature Dupont', debut: '2026-12-11T14:00:00+01:00', duree_minutes: 30, lieu: '', notes: '' } }] }));
+      } else if (scenario === 'refus') {
+        res.end(JSON.stringify({ id: 'msg_r', type: 'message', role: 'assistant', model: 'test', stop_reason: 'refusal', usage: { input_tokens: 1, output_tokens: 1 }, content: [] }));
+      } else {
+        res.end(JSON.stringify({ id: 'msg_2', type: 'message', role: 'assistant', model: 'test', stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 },
+          content: [{ type: 'text', text: hasToolResult ? "C'est inscrit vendredi à 14 h." : 'Bonjour, je t’écoute.' }] }));
+      }
+    });
+  });
+  await new Promise((r) => fakeAnthropic.listen(0, r));
+  fakeURL = `http://127.0.0.1:${fakeAnthropic.address().port}`;
+});
+after(() => { fakeAnthropic.close(); });
+
+const { server } = await import('./server.js');
+let base;
+before(async () => { await new Promise((r) => server.listen(0, r)); base = `http://127.0.0.1:${server.address().port}`; });
+after(() => server.close());
+
+const call = (route, opts = {}) => fetch(base + route, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+const auth = (opts = {}) => ({ ...opts, headers: { ...(opts.headers || {}), 'X-Jarvis-Code': 'code-de-test' } });
+
+test('la page mobile est servie', async () => {
+  const res = await call('/');
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /Parle à Jarvis/);
+  assert.match(res.headers.get('content-type'), /text\/html/);
+});
+
+test('les fichiers hors du dossier public sont refusés', async () => {
+  const res = await call('/../server/server.js');
+  assert.ok(res.status === 404 || res.status === 403, `statut ${res.status}`);
+});
+
+test('sans code, les routes privées répondent 401', async () => {
+  assert.equal((await call('/api/agents')).status, 401);
+  assert.equal((await call('/api/chat', { method: 'POST', body: '{"message":"test"}' })).status, 401);
+});
+
+test('un mauvais code est refusé, le bon ouvre la session', async () => {
+  assert.equal((await call('/api/session', { method: 'POST', body: JSON.stringify({ code: 'faux' }) })).status, 401);
+  const ok = await call('/api/session', { method: 'POST', body: JSON.stringify({ code: 'code-de-test' }) });
+  assert.equal(ok.status, 200);
+  assert.match(ok.headers.get('set-cookie') || '', /HttpOnly/);
+});
+
+test('la liste des agents contient les dix-neuf agents', async () => {
+  const data = await (await call('/api/agents', auth())).json();
+  assert.equal(data.agents.length, 19);
+  assert.ok(data.agents.find((a) => a.id === 'ceo').leader);
+  assert.equal(data.ecosystemes.studio.name, 'Studio Shopify');
+});
+
+test('sans clé API, Jarvis inscrit quand même un rendez-vous', async () => {
+  delete process.env.ANTHROPIC_API_KEY;
+  const out = await (await call('/api/chat', auth({ method: 'POST', body: JSON.stringify({ message: 'Note un déjeuner avec Dupont vendredi à 13h' }) }))).json();
+  assert.match(out.reply, /noté/i);
+  const ajout = out.actions.find((a) => a.type === 'agenda_ajout');
+  assert.ok(ajout, 'une action d’ajout est renvoyée');
+  assert.match(ajout.event.title, /Dupont/);
+  assert.equal(new Date(ajout.event.start).getUTCHours(), 12);   // 13 h à Paris en décembre
+});
+
+test("l'agenda se lit et se complète par l'API", async () => {
+  const before2 = (await (await call('/api/agenda', auth())).json()).events.length;
+  const created = await (await call('/api/agenda', auth({ method: 'POST', body: JSON.stringify({ texte: 'Appel investisseur mardi à 9h' }) }))).json();
+  assert.match(created.event.title, /Appel investisseur/);
+  const after2 = (await (await call('/api/agenda', auth())).json()).events;
+  assert.equal(after2.length, before2 + 1);
+  assert.equal((await call(`/api/agenda/${created.event.id}`, auth({ method: 'DELETE' }))).status, 200);
+  assert.equal((await call(`/api/agenda/${created.event.id}`, auth({ method: 'DELETE' }))).status, 404);
+});
+
+test('une date illisible est refusée proprement', async () => {
+  const res = await call('/api/agenda', auth({ method: 'POST', body: JSON.stringify({ texte: 'quelque chose sans date' }) }));
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).erreur, /Date/);
+});
+
+test('le flux calendrier exige sa clé et renvoie du iCalendar', async () => {
+  assert.equal((await call('/calendar.ics')).status, 403);
+  const res = await call('/calendar.ics?key=cle-cal');
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type'), /text\/calendar/);
+  const ics = await res.text();
+  assert.match(ics, /BEGIN:VCALENDAR/);
+  assert.match(ics, /SUMMARY:/);
+  assert.match(ics, /X-WR-CALNAME:Jarvis/);
+});
+
+test('avec une clé, la boucle d’outils inscrit l’événement puis répond', async () => {
+  process.env.ANTHROPIC_API_KEY = 'sk-ant-faux';
+  process.env.ANTHROPIC_BASE_URL = fakeURL;
+  scenario = 'outil';
+  const out = await (await call('/api/chat', auth({ method: 'POST', body: JSON.stringify({ message: 'Je signe avec Dupont vendredi 14h' }) }))).json();
+  assert.match(out.reply, /inscrit/i);
+  const ajout = out.actions.find((a) => a.type === 'agenda_ajout');
+  assert.ok(ajout, 'l’outil a bien été exécuté');
+  assert.equal(ajout.event.title, 'Signature Dupont');
+  // la requête envoyée à Claude doit être conforme
+  assert.equal(lastRequest.model, 'claude-opus-5-5');
+  assert.ok(Array.isArray(lastRequest.tools) && lastRequest.tools.length >= 6);
+  assert.ok(lastRequest.tools.every((t) => t.strict === true && t.input_schema.additionalProperties === false));
+  assert.equal(lastRequest.output_config.effort, 'low');
+  assert.equal(lastRequest.thinking, undefined, 'pas de paramètre thinking sur Opus 5.5');
+  assert.equal(lastRequest.tool_choice, undefined, 'pas de forçage d’outil');
+  assert.match(lastRequest.system, /Nous sommes/);
+});
+
+test('un refus du modèle est transmis sans planter', async () => {
+  scenario = 'refus';
+  const out = await (await call('/api/chat', auth({ method: 'POST', body: JSON.stringify({ message: 'test' }) }))).json();
+  assert.match(out.reply, /ne peux pas/i);
+  scenario = 'texte';
+});
+
+test('l’état du serveur est lisible sans code', async () => {
+  const s = await (await call('/api/sante')).json();
+  assert.equal(s.ok, true);
+  assert.equal(s.fuseau, 'Europe/Paris');
+  assert.equal(typeof s.evenements, 'number');
+});
