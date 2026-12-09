@@ -32,9 +32,18 @@ function authorized(req) {
 }
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+/* La console 3D vit sur une autre page que le serveur : sans ces en-têtes, le navigateur
+   bloque ses requêtes. L'accès reste protégé par le code, qui voyage dans un en-tête et
+   jamais dans un cookie partagé entre sites. */
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, X-Jarvis-Code',
+  'Access-Control-Max-Age': '86400',
+};
 function send(res, code, body, headers = {}) {
   const payload = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
-  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...CORS, ...headers });
   res.end(payload);
 }
 function readBody(req, limit = 256 * 1024) {
@@ -49,6 +58,8 @@ function readBody(req, limit = 256 * 1024) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const p = url.pathname;
+  // Requête préliminaire envoyée par le navigateur avant un appel depuis une autre page.
+  if (req.method === 'OPTIONS') { res.writeHead(204, CORS); res.end(); return; }
   try {
     /* ---- flux calendrier : protégé par sa propre clé, pas par le code d'accès,
        car l'application Calendrier ne sait pas envoyer d'en-tête. */

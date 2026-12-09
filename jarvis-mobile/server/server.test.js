@@ -146,3 +146,18 @@ test('l’état du serveur est lisible sans code', async () => {
   assert.equal(s.fuseau, 'Europe/Paris');
   assert.equal(typeof s.evenements, 'number');
 });
+
+test('une page tierce peut interroger le serveur (requêtes croisées)', async () => {
+  const pre = await fetch(base + '/api/chat', { method: 'OPTIONS', headers: { Origin: 'https://console.exemple', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type, x-jarvis-code' } });
+  assert.equal(pre.status, 204);
+  assert.equal(pre.headers.get('access-control-allow-origin'), '*');
+  assert.match(pre.headers.get('access-control-allow-headers') || '', /X-Jarvis-Code/i);
+  const res = await call('/api/agenda', auth({ headers: { Origin: 'https://console.exemple' } }));
+  assert.equal(res.headers.get('access-control-allow-origin'), '*');
+  assert.equal(res.status, 200);
+});
+
+test('sans le code, une page tierce reste refusée', async () => {
+  const res = await call('/api/agenda', { headers: { Origin: 'https://ailleurs.exemple' } });
+  assert.equal(res.status, 401);
+});
