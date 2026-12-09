@@ -404,7 +404,7 @@ el.stMailSave.addEventListener('click', async () => {
   try {
     const out = await api('/api/mail/config', { method: 'POST', body: JSON.stringify({ adresse, motdepasse }) });
     el.stMailPass.value = '';
-    el.stMailState.textContent = `Connecté par ${out.serveur}. Demande-lui « envoie-moi l\u2019agenda de la semaine ».`;
+    el.stMailState.textContent = `Connecté par ${out.serveur}`;
     const s = await fetch('/api/sante').then((r) => r.json()); state.sante = s; majReglages(s);
   } catch (e) { el.stMailState.textContent = e.message; }
   finally { el.stMailSave.disabled = false; }

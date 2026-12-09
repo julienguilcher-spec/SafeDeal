@@ -37,10 +37,18 @@ function getTransport() {
 /* Les réglages changent depuis l'application : le transport en cache doit être rebâti. */
 function resetTransport() { transport = null; }
 
-/* Vérifie la connexion et le mot de passe avant d'enregistrer quoi que ce soit. */
+/* Vérifie la connexion et le mot de passe avant d'enregistrer quoi que ce soit.
+   Tout est borné dans le temps : un serveur d'envoi injoignable doit rendre une
+   erreur lisible, pas laisser la requête en suspens jusqu'à la coupure. */
 async function verifierSmtp({ host, port, user, pass }) {
-  const t = nodemailer.createTransport({ host, port: Number(port), secure: secureFor(port), auth: { user, pass } });
-  try { await t.verify(); } finally { t.close(); }
+  const t = nodemailer.createTransport({
+    host, port: Number(port), secure: secureFor(port), auth: { user, pass },
+    connectionTimeout: 12000, greetingTimeout: 12000, socketTimeout: 12000,
+  });
+  /* Sans cet écouteur, une erreur de socket tardive ferait tomber le serveur. */
+  t.on('error', () => {});
+  const limite = new Promise((_, rejeter) => setTimeout(() => rejeter(new Error(`${host} ne répond pas`)), 20000).unref());
+  try { await Promise.race([t.verify(), limite]); } finally { try { t.close(); } catch (_) {} }
 }
 
 async function sendMail({ to, subject, text, html }) {

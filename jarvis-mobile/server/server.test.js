@@ -295,3 +295,17 @@ test('on peut débrancher le courriel', async () => {
   assert.equal(out.mail, false);
   assert.equal((await (await call('/api/sante')).json()).mail, false);
 });
+
+test("un serveur d'envoi injoignable rend une erreur, pas une coupure", async () => {
+  /* Port fermé : la connexion est refusée tout de suite. Le serveur doit répondre
+     proprement et continuer de servir les requêtes suivantes. */
+  const mort = net.createServer();
+  await new Promise((r) => mort.listen(0, '127.0.0.1', r));
+  const port = mort.address().port;
+  await new Promise((r) => mort.close(r));
+
+  const res = await call('/api/mail/config', auth({ method: 'POST', body: JSON.stringify({ adresse: 'moi@exemple.fr', motdepasse: 'x', serveur: '127.0.0.1', port }) }));
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).erreur, /Connexion refusée/);
+  assert.equal((await (await call('/api/sante')).json()).ok, true, 'le serveur répond toujours');
+});

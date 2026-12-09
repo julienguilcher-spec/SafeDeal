@@ -57,6 +57,10 @@ function readBody(req, limit = 256 * 1024) {
   });
 }
 
+/* Une promesse rejetée hors requête ne doit pas emporter le serveur : sur un
+   appareil qui tourne seul, mieux vaut la consigner et continuer de répondre. */
+process.on('unhandledRejection', (e) => { console.error('Promesse rejetée sans gestionnaire :', e && e.message ? e.message : e); });
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const p = url.pathname;
