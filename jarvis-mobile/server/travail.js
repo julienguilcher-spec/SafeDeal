@@ -5,6 +5,7 @@ import path from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
 import { byId, ECOSYSTEMS } from './agents.js';
 import * as etat from './etat.js';
+import * as notifications from './notifications.js';
 
 const DATA_DIR = process.env.JARVIS_DATA_DIR || path.join(process.cwd(), 'data');
 const FILE = path.join(DATA_DIR, 'travaux.json');
@@ -99,6 +100,7 @@ function lancer(agentId, tache) {
       t.rendu = texte || '(aucun rendu)';
       t.etat = 'fini';
       etat.addLog(agent.id, `${agent.name} a rendu : ${t.rendu.slice(0, 140)}${t.rendu.length > 140 ? '…' : ''}`, 'agent');
+      notifications.envoyer({ titre: `${agent.name} a terminé`, corps: t.rendu.slice(0, 120), url: '/', tag: `travail-${t.id}` }).catch(() => {});
     } catch (e) {
       t.etat = 'echec';
       t.erreur = String((e && e.message) || e).slice(0, 200);

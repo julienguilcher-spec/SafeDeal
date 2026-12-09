@@ -9,6 +9,7 @@ import * as agenda from './agenda.js';
 import * as deals from './deals.js';
 import * as planificateur from './planificateur.js';
 import * as travail from './travail.js';
+import * as notifications from './notifications.js';
 import { ask, hasKey, MODEL, resetClient, verifierCle } from './brain.js';
 import { enregistrer } from './secrets.js';
 import { sendMail, mailConfigured, resetTransport, verifierSmtp, hoteParDefaut } from './mail.js';
@@ -76,7 +77,7 @@ const server = http.createServer(async (req, res) => {
       if (CAL_KEY && url.searchParams.get('key') !== CAL_KEY) return send(res, 403, 'Clé de calendrier invalide', { 'Content-Type': 'text/plain; charset=utf-8' });
       return send(res, 200, agenda.toICS({ name: 'Jarvis', timeZone: TZ }), { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'inline; filename="jarvis.ics"' });
     }
-    if (p === '/api/sante') return send(res, 200, { ok: true, claude: hasKey(), modele: hasKey() ? MODEL : 'local', mail: mailConfigured(), fuseau: TZ, evenements: agenda.state.events.length, actifs: etat.workingCount(), revision: etat.snapshot(0).revision });
+    if (p === '/api/sante') return send(res, 200, { ok: true, claude: hasKey(), modele: hasKey() ? MODEL : 'local', mail: mailConfigured(), notifications: notifications.nombre(), fuseau: TZ, evenements: agenda.state.events.length, actifs: etat.workingCount(), revision: etat.snapshot(0).revision });
 
     /* ---- ouverture de session */
     if (p === '/api/session' && req.method === 'POST') {
@@ -256,6 +257,22 @@ const server = http.createServer(async (req, res) => {
     if (dId) {
       if (req.method === 'PATCH') { const body = await readBody(req); const d = deals.update(dId[1], body); return d ? send(res, 200, { deal: d }) : send(res, 404, { erreur: 'Deal introuvable' }); }
       if (req.method === 'DELETE') return deals.remove(dId[1]) ? send(res, 200, { ok: true }) : send(res, 404, { erreur: 'Deal introuvable' });
+    }
+
+    /* ---- notifications sur le téléphone */
+    if (p === '/api/push/cle' && req.method === 'GET') return send(res, 200, { cle: notifications.clePublique(), abonnes: notifications.nombre() });
+    if (p === '/api/push/abonner' && req.method === 'POST') {
+      const body = await readBody(req);
+      const r = notifications.abonner(body.abonnement || body);
+      return r.ok ? send(res, 200, { ok: true, deja: r.deja, abonnes: notifications.nombre() }) : send(res, 400, { erreur: r.raison });
+    }
+    if (p === '/api/push/desabonner' && req.method === 'POST') {
+      const body = await readBody(req);
+      return send(res, 200, { retires: notifications.desabonner(body.endpoint || ''), abonnes: notifications.nombre() });
+    }
+    if (p === '/api/push/essai' && req.method === 'POST') {
+      const r = await notifications.envoyer({ titre: 'Jarvis', corps: 'Les notifications fonctionnent.', tag: 'essai' });
+      return send(res, 200, r);
     }
 
     /* ---- rendus des agents */

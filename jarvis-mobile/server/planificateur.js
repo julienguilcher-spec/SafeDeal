@@ -6,6 +6,7 @@ import * as agenda from './agenda.js';
 import * as deals from './deals.js';
 import * as etat from './etat.js';
 import { sendMail, mailConfigured } from './mail.js';
+import * as notifications from './notifications.js';
 
 const DATA_DIR = process.env.JARVIS_DATA_DIR || path.join(process.cwd(), 'data');
 const FILE = path.join(DATA_DIR, 'planificateur.json');
@@ -106,10 +107,45 @@ async function envoyerSauvegarde(now = new Date()) {
   return { envoye: true, to, octets: Buffer.byteLength(contenu) };
 }
 
+/* ---------------------------------------------------------- rappels
+   Un rappel part une demi-heure avant le rendez-vous. On retient les
+   événements déjà annoncés pour ne pas sonner deux fois. */
+const AVANCE_MIN = Number(process.env.JARVIS_RAPPEL_MINUTES || 30);
+let annonces = new Set(Array.isArray(marques.rappels) ? marques.rappels : []);
+
+async function rappels(now = new Date()) {
+  if (!notifications.actif()) return 0;
+  const envoyes = [];
+  for (const e of agenda.upcoming(30)) {
+    const minutes = (new Date(e.start) - now) / 60000;
+    if (minutes <= AVANCE_MIN && minutes > 0 && !annonces.has(e.id)) {
+      annonces.add(e.id);
+      envoyes.push(e);
+    }
+  }
+  for (const e of envoyes) {
+    await notifications.envoyer({
+      titre: e.title,
+      corps: `Dans ${Math.max(1, Math.round((new Date(e.start) - now) / 60000))} minutes${e.location ? ` · ${e.location}` : ''}`,
+      url: '/', tag: `rdv-${e.id}`,
+    }).catch(() => {});
+  }
+  if (envoyes.length) {
+    /* On ne garde que les cent derniers identifiants : au-delà, l'événement
+       est passé depuis longtemps et ne peut plus déclencher de rappel. */
+    const liste = [...annonces].slice(-100);
+    annonces = new Set(liste);
+    marquer('rappels', liste);
+  }
+  return envoyes.length;
+}
+
 /* ------------------------------------------------------------------ boucle */
 async function tick(now = new Date()) {
   const l = local(now);
   const faits = [];
+  try { const n = await rappels(now); if (n) faits.push(`${n} rappel(s)`); }
+  catch (e) { console.error('rappels : échec', e.message); }
   if (l.heure === HEURE_BRIEF && marques.brief !== l.jour) {
     marquer('brief', l.jour);
     try { const r = await envoyerBrief(now); faits.push(`brief ${r.envoye ? 'envoyé' : r.raison}`); }
@@ -132,4 +168,4 @@ function demarrer() {
 }
 function arreter() { clearInterval(boucle); boucle = null; }
 
-export { demarrer, arreter, tick, texteBrief, envoyerBrief, envoyerSauvegarde, archive, local, HEURE_BRIEF, HEURE_SAUVEGARDE };
+export { demarrer, arreter, tick, rappels, texteBrief, envoyerBrief, envoyerSauvegarde, archive, local, HEURE_BRIEF, HEURE_SAUVEGARDE, AVANCE_MIN };

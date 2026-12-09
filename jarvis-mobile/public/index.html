@@ -91,12 +91,17 @@
   <div class="sheet-body">
     <div class="row"><span class="k">Cerveau</span><span class="v" id="st-brain">…</span></div>
     <button type="button" class="row go" id="st-mail-row"><span class="k">Courriel</span><span class="v" id="st-mail">…</span></button>
+    <button type="button" class="row go" id="st-push-row"><span class="k">Notifications</span><span class="v" id="st-push">…</span></button>
     <div class="row"><span class="k">Fuseau</span><span class="v" id="st-tz">…</span></div>
     <div class="row"><span class="k">Événements</span><span class="v" id="st-count">…</span></div>
     <div class="block">
       <span class="k">Clé API Anthropic</span>
       <div class="copyline"><input id="st-key" type="password" autocomplete="off" placeholder="sk-ant-…" aria-label="Clé API"><button id="st-key-save">Enregistrer</button></div>
       <p class="hint" id="st-key-state"></p>
+    </div>
+    <div class="block" id="st-push-block">
+      <span class="k">Notifications</span>
+      <div class="copyline"><span class="hint" id="st-push-state" style="flex:1"></span><button id="st-push-on">Activer</button></div>
     </div>
     <div class="block" id="st-mail-block">
       <span class="k">Envoi de courriel</span>

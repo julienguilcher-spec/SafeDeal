@@ -97,3 +97,29 @@ test('les deals en cours passent avant les gagnés, et les perdus finissent dern
   const idx = ouverts.map((e) => ordre.indexOf(e));
   assert.deepEqual(idx, idx.slice().sort((a, b) => a - b), 'du plus avancé au moins avancé');
 });
+
+const agenda = await import('./agenda.js');
+const notif = await import('./notifications.js');
+
+test('sans appareil inscrit, aucun rappel n’est tenté', async () => {
+  agenda.create({ title: 'Imminent', start: new Date(Date.now() + 20 * 60000).toISOString() });
+  assert.equal(await plan.rappels(), 0);
+});
+
+test('un rendez-vous proche déclenche un rappel, et un seul', async () => {
+  notif.abonner({ endpoint: 'https://exemple.test/rappel', keys: { p256dh: 'BF'.padEnd(87, 'x'), auth: 'abcdefghijklmnop' } });
+  /* Dans vingt minutes : sous le seuil de trente, le rappel doit partir. */
+  const n = await plan.rappels();
+  assert.ok(n >= 1, 'le rendez-vous imminent est annoncé');
+  assert.equal(await plan.rappels(), 0, 'il ne sonne pas une deuxième fois');
+});
+
+test('un rendez-vous lointain ne déclenche rien', async () => {
+  agenda.create({ title: 'Lointain', start: new Date(Date.now() + 5 * 3600000).toISOString() });
+  assert.equal(await plan.rappels(), 0);
+});
+
+test('un rendez-vous déjà passé ne déclenche rien', async () => {
+  agenda.create({ title: 'Passé', start: new Date(Date.now() - 10 * 60000).toISOString() });
+  assert.equal(await plan.rappels(), 0);
+});

@@ -19,6 +19,7 @@ const el = {
   stMailUser: $('st-mail-user'), stMailPass: $('st-mail-pass'), stMailSave: $('st-mail-save'), stMailState: $('st-mail-state'),
   stMailRow: $('st-mail-row'), stMailBlock: $('st-mail-block'),
   photo: $('photo'), photoFile: $('photo-file'), jointe: $('jointe'), jointeImg: $('jointe-img'), jointeOff: $('jointe-off'),
+  stPush: $('st-push'), stPushRow: $('st-push-row'), stPushBlock: $('st-push-block'), stPushOn: $('st-push-on'), stPushState: $('st-push-state'),
 };
 
 const store = {
@@ -511,6 +512,7 @@ el.settingsBtn.addEventListener('click', async () => {
   el.settings.hidden = false;
   try { const s = await fetch('/api/sante').then((r) => r.json()); state.sante = s; majReglages(s); } catch (_) {}
   /* L'adresse d'envoi ne circule que sur une route protégée par le code. */
+  majPush();
   try {
     const m = await api('/api/mail/config');
     if (m.adresse) el.stMailUser.value = m.adresse;
@@ -542,6 +544,64 @@ el.stMailRow.addEventListener('click', () => {
   el.stMailBlock.scrollIntoView({ behavior: 'smooth', block: 'center' });
   setTimeout(() => el.stMailUser.focus({ preventScroll: true }), 320);
 });
+/* ------------------------------------------------------- notifications
+   Sur iPhone, Safari ne les propose que si l'application a été ajoutée à
+   l'écran d'accueil : il faut le dire, sinon le bouton semble cassé. */
+const SUR_IPHONE = /iPad|iPhone|iPod/.test(navigator.userAgent);
+const INSTALLEE = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+function versOctets(base64url) {
+  const b64 = (base64url + '='.repeat((4 - (base64url.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/');
+  const brut = atob(b64);
+  return Uint8Array.from(brut, (c) => c.charCodeAt(0));
+}
+
+async function etatPush() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+    return { possible: false, texte: SUR_IPHONE && !INSTALLEE ? "ajoute d'abord l'app à l'écran d'accueil" : 'non gérées par ce navigateur' };
+  }
+  if (Notification.permission === 'denied') return { possible: false, texte: 'refusées dans les réglages du téléphone' };
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg && (await reg.pushManager.getSubscription());
+    return { possible: true, abonne: !!sub, texte: sub ? 'actives' : 'à activer' };
+  } catch (_) { return { possible: true, abonne: false, texte: 'à activer' }; }
+}
+
+async function majPush() {
+  const e = await etatPush();
+  el.stPush.textContent = e.texte;
+  el.stPushRow.classList.toggle('todo', !e.abonne);
+  el.stPushOn.textContent = e.abonne ? 'Tester' : 'Activer';
+  el.stPushOn.disabled = !e.possible;
+  el.stPushState.textContent = e.possible ? '' : e.texte;
+}
+
+async function activerPush() {
+  el.stPushOn.disabled = true;
+  el.stPushState.textContent = 'Demande en cours…';
+  try {
+    const reg = await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') { el.stPushState.textContent = 'Refusé sur le téléphone.'; return; }
+      const { cle } = await api('/api/push/cle');
+      if (!cle) { el.stPushState.textContent = 'Le serveur n’a pas de clé.'; return; }
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: versOctets(cle) });
+      await api('/api/push/abonner', { method: 'POST', body: JSON.stringify({ abonnement: sub.toJSON() }) });
+    }
+    const r = await api('/api/push/essai', { method: 'POST' });
+    el.stPushState.textContent = r.envoyes ? 'Envoyée, regarde ton écran.' : 'Aucun appareil joignable.';
+  } catch (e) { el.stPushState.textContent = e.message; }
+  finally { el.stPushOn.disabled = false; majPush(); }
+}
+el.stPushOn.addEventListener('click', activerPush);
+el.stPushRow.addEventListener('click', () => {
+  el.stPushBlock.scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+
 el.stMailSave.addEventListener('click', async () => {
   const adresse = el.stMailUser.value.trim();
   const motdepasse = el.stMailPass.value;
