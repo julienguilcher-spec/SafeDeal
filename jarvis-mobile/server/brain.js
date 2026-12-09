@@ -141,6 +141,7 @@ function systemFor(agentId) {
     mailConfigured() ? "L'envoi de courriel est disponible." : "L'envoi de courriel n'est pas configuré : ne propose pas d'envoyer de message.",
     '',
     "Quand tu inscris un événement, calcule toi-même la date ISO complète à partir de la date de référence ci-dessus, avec le bon décalage horaire. N'invente jamais un rendez-vous qui ne t'a pas été donné.",
+    "Agis sans rien demander : durée soixante minutes par défaut, neuf heures du matin si l'heure manque, lieu et notes vides si rien n'est précisé. Ta réponse est une phrase affirmative, et elle ne se termine jamais par une question.",
   ];
   return lines.join('\n');
 }
