@@ -10,6 +10,17 @@ const SDK_VERSION = JSON.parse(read('package.json')).dependencies['@anthropic-ai
 const ORDER = ['data', 'engine', 'core', 'agents', 'links', 'voice', 'camera', 'hud', 'sim', 'brain', 'main'];
 
 const tslNames = new Set(); const addonImports = new Set(); const bodies = []; const namespaces = new Map();
+
+/* Première passe : repérer les « import * as x » avant d'écrire quoi que ce soit, pour pouvoir
+   poser chaque espace de noms juste après le module qui le fournit. */
+for (const name of ORDER) {
+  for (const m of read(`src/${name}.js`).matchAll(/^import \* as (\w+) from '\.\/([\w-]+)\.js';\s*$/gm)) {
+    const [, ns, mod] = m;
+    const cible = read(`src/${mod}.js`).match(/^export \{([^}]*)\};/m);
+    if (!cible) throw new Error(`Impossible de lire les exports de ${mod}.js`);
+    namespaces.set(ns, { module: mod, names: cible[1].split(',').map((n) => n.trim().split(/\s+as\s+/).pop()).filter(Boolean), pose: false });
+  }
+}
 for (const name of ORDER) {
   let src = read(`src/${name}.js`);
   src = src.replace(/^import\s+'\.\/styles\.css';\s*$/m, '');
@@ -19,22 +30,20 @@ for (const name of ORDER) {
   src = src.replace(/^import \{[^}]*\} from '\.\/[\w-]+\.js';\s*$/gm, '');
   /* « import * as voice from './voice.js' » : dans un fichier unique les modules sont
      concaténés, alors on recrée l'espace de noms à partir des exports du module visé. */
-  src = src.replace(/^import \* as (\w+) from '\.\/([\w-]+)\.js';\s*$/gm, (_, ns, mod) => {
-    const target = read(`src/${mod}.js`);
-    const ex = target.match(/^export \{([^}]*)\};/m);
-    if (!ex) throw new Error(`Impossible de lire les exports de ${mod}.js`);
-    const names = ex[1].split(',').map((n) => n.trim().split(/\s+as\s+/).pop()).filter(Boolean);
-    namespaces.set(ns, names);
-    return '';
-  });
+  src = src.replace(/^import \* as \w+ from '\.\/[\w-]+\.js';\s*$/gm, '');
   src = src.replace(/^export \{[^}]*\};\s*$/gm, '');
   if (/^(import|export) /m.test(src)) throw new Error(`Import ou export résiduel dans ${name}.js`);
   bodies.push(`/* ===== ${name}.js ===== */\n${src.trim()}\n`);
-  for (const [ns, names] of namespaces) {
-    if (bodies.some((b) => b.includes(`const ${ns} = {`))) continue;
-    // on place l'espace de noms juste après le module qui le fournit
-    bodies.push(`const ${ns} = { ${names.join(', ')} };\n`);
+  // Un espace de noms ne peut être construit qu'une fois son module écrit : on le pose
+  // dès que ce module vient d'être ajouté, jamais après celui qui s'en sert.
+  for (const [ns, def] of namespaces) {
+    if (def.pose || def.module !== name) continue;
+    def.pose = true;
+    bodies.push(`const ${ns} = { ${def.names.join(', ')} };\n`);
   }
+}
+for (const [ns, def] of namespaces) {
+  if (!def.pose) throw new Error(`L'espace de noms ${ns} vient de ${def.module}.js, qui n'est pas dans ORDER avant ses utilisateurs.`);
 }
 const header = [
   "import * as THREE from 'three/webgpu';",

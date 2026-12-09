@@ -137,11 +137,19 @@ Renseigne `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` et `MAIL_DEFAULT_TO
 Avec Gmail, crée un **mot de passe d'application** dans ton compte Google et mets-le dans `SMTP_PASS` :
 le mot de passe habituel est refusé. Sans ces variables, Jarvis ne propose pas d'envoyer de message.
 
-## Relier la console 3D
+## La console 3D, à la même adresse
 
-Dans la console, panneau **JARVIS**, renseigne l'adresse du serveur et son code d'accès, puis **Relier**.
-La console utilise alors le serveur comme cerveau : la clé API reste sur le serveur, et le panneau **AGENDA**
-affiche le même agenda que le téléphone.
+Le serveur sert aussi la console 3D, sur **`/console`**. Un seul hébergement, une seule adresse :
+
+- `https://ton-adresse/` : l'application du téléphone
+- `https://ton-adresse/console` : la console 3D
+
+Servie ainsi, la console se relie toute seule au serveur et partage sa session : rien à saisir.
+Elles ont alors le même agenda, les mêmes tâches et le même journal. Ce que tu dis au téléphone
+apparaît dans la console en moins de quinze secondes.
+
+Si tu ouvres la console ailleurs (en local, par exemple), renseigne l'adresse du serveur et son
+code dans son panneau **JARVIS**, puis **Relier**.
 
 ## Interface de programmation
 

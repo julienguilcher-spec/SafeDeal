@@ -50,6 +50,13 @@ data.jarvisPrompt = typeof stored.__global === 'string' ? stored.__global : DEFA
 data.agents.forEach((a) => { a.prompt = typeof stored[a.id] === 'string' ? stored[a.id] : (DEFAULT_PROMPTS[a.id] || ''); });
 const llm = Object.assign({ apiKey: '', model: 'claude-opus-5-5' }, loadJSON(STORAGE_LLM, {}));
 const remote = Object.assign({ url: '', code: '', timeZone: '' }, loadJSON(STORAGE_SERVER, {}));
+/* Servie par le serveur Jarvis lui-même : on s'y relie sans rien demander, et la session
+   du navigateur suffit, sans avoir à ressaisir le code. */
+if (!remote.url && typeof location !== 'undefined' && /^https?:/.test(location.protocol)) {
+  fetch('/api/sante').then((r) => (r.ok ? r.json() : null)).then((s) => {
+    if (s && s.ok && !remote.url) { remote.url = location.origin; saveJSON(STORAGE_SERVER, remote); }
+  }).catch(() => {});
+}
 data.llm = { configured: !!llm.apiKey, model: llm.model, label: MODELS[llm.model] || llm.model };
 
 function persistPrompts() { const out = { __global: data.jarvisPrompt }; data.agents.forEach((a) => { out[a.id] = a.prompt || ''; }); saveJSON(STORAGE_PROMPTS, out); }
@@ -78,6 +85,7 @@ async function askServer(text) {
   const res = await fetch(`${remote.url}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(remote.code ? { 'X-Jarvis-Code': remote.code } : {}) },
+    credentials: 'same-origin',
     body: JSON.stringify({ message: text, agent: 'jarvis' }),
   });
   if (!res.ok) throw new Error(res.status === 401 ? 'Code du serveur refusé' : `Serveur : ${res.status}`);
@@ -86,7 +94,7 @@ async function askServer(text) {
 /* État partagé : ce que le téléphone a décidé, la console l'applique. */
 async function fetchEtat() {
   if (!remote.url) return null;
-  const res = await fetch(`${remote.url}/api/etat`, { headers: remote.code ? { 'X-Jarvis-Code': remote.code } : {} });
+  const res = await fetch(`${remote.url}/api/etat`, { headers: remote.code ? { 'X-Jarvis-Code': remote.code } : {}, credentials: 'same-origin' });
   if (!res.ok) return null;
   const out = await res.json();
   if (out.fuseau) { remote.timeZone = out.fuseau; data.agendaTimeZone = out.fuseau; }
@@ -94,7 +102,7 @@ async function fetchEtat() {
 }
 async function fetchAgenda() {
   if (!remote.url) return null;
-  const res = await fetch(`${remote.url}/api/agenda`, { headers: remote.code ? { 'X-Jarvis-Code': remote.code } : {} });
+  const res = await fetch(`${remote.url}/api/agenda`, { headers: remote.code ? { 'X-Jarvis-Code': remote.code } : {}, credentials: 'same-origin' });
   if (!res.ok) return null;
   const out = await res.json();
   /* L'agenda vit dans le fuseau du serveur : sans cela, un navigateur réglé ailleurs

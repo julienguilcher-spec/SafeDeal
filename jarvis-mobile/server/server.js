@@ -79,6 +79,14 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true }, { 'Set-Cookie': cookie });
     }
 
+    /* ---- la console 3D, servie à la même adresse : un seul hébergement pour les deux,
+       et elle se relie toute seule puisqu'elle parle au serveur qui l'a servie. */
+    if (p === '/console' || p === '/console/') {
+      const fichier = path.join(HERE, '..', '..', 'jarvis-console', 'standalone', 'index.html');
+      try { return send(res, 200, fs.readFileSync(fichier), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); }
+      catch (_) { return send(res, 404, "La console 3D n'est pas déployée avec ce serveur.", { 'Content-Type': 'text/plain; charset=utf-8' }); }
+    }
+
     /* ---- fichiers de l'application */
     if (!p.startsWith('/api/')) {
       const rel = p === '/' ? 'index.html' : p.replace(/^\/+/, '');

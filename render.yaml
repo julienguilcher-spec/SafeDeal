@@ -10,6 +10,7 @@ services:
     buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /api/sante
+    # La console 3D est servie par le même service, sur /console
     disk:
       name: jarvis-data
       mountPath: /var/data

@@ -5,7 +5,7 @@ import { BACKEND, clock } from './engine.js';
 import { agentsById, agents } from './agents.js';
 import { LINK_STYLE, linksByKey, spawnRocket, pathToAgent } from './links.js';
 import { cam, focusAgent, focusEcosystem, goOverview, post, buildPost, perf } from './camera.js';
-import { askJarvis, delegate, getPrompts, setPrompt, setPrompts, resetPrompts, setLLM, getLLM, setServer, getServer, fetchAgenda } from './brain.js';
+import { askJarvis, delegate, getPrompts, setPrompt, setPrompts, resetPrompts, setLLM, getLLM, setServer, getServer, fetchAgenda, fetchEtat } from './brain.js';
 import { STATE_LABEL, renderMission, renderCosts, renderUsage, renderPipeline, renderValidation, renderLog, renderAlerts, renderMemory, renderAgentsBar, showAgentDetail, renderAll, showAnswer, speakText, openCommand, closeCommand, renderAgenda, refreshAgenda } from './hud.js';
 
 /* ------------------------------------------------------------------ états, transferts, simulation */
@@ -106,7 +106,7 @@ const api = {
     return p.then((r) => { const reply = r || ''; if (reply) api.speak(reply); renderAgenda(); return reply; }).catch((e) => { console.warn(e); const r = localAnswer(text); api.speak(r); return r; });
   },
   delegate(agentId, task) { const r = delegate(agentId, task); if (r) api.speak(r.reply); return r ? r.reply : null; },
-  getPrompts, setPrompt, setPrompts, resetPrompts, setLLM, getLLM, getServer, fetchAgenda,
+  getPrompts, setPrompt, setPrompts, resetPrompts, setLLM, getLLM, getServer, fetchAgenda, fetchEtat,
   setServer(opts) { const out = setServer(opts); refreshAgenda(); return out; },
   onCommand: null,
   setAlerts(list) { data.alerts = list || []; renderAlerts(); }, setMemory(list) { data.memory = list || []; renderMemory(); }, setValidation(list) { data.validation = list || []; renderValidation(); },

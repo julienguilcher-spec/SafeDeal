@@ -1420,6 +1420,8 @@ const isListening = () => !!L.wanted;
 function pauseForSpeech() { if (L.wanted) { L.resumeAfterSpeaking = true; detach(); setState(); } }
 function resumeAfterSpeech() { if (L.resumeAfterSpeaking) { L.resumeAfterSpeaking = false; startListening(); } }
 
+const voice = { supported, speak, cancelSpeech, isSpeaking, startListening, stopListening, submitListening, isListening, pauseForSpeech, resumeAfterSpeech, speech };
+
 /* ===== camera.js ===== */
 // Caméra (voyage, jamais de bascule), sélection, post-traitement et échelle de qualité.
 
@@ -1929,8 +1931,6 @@ function positionCommand() {
   const ay = below ? y + 54 : Math.min(window.innerHeight - 80, p.y + r + 26); el.answer.style.transform = `translate(${Math.max(240, Math.min(panelLeft - 200, below ? x + 165 : p.x))}px, ${ay}px) translateX(-50%)`;
 }
 
-const voice = { supported, speak, cancelSpeech, isSpeaking, startListening, stopListening, submitListening, isListening, pauseForSpeech, resumeAfterSpeech, speech };
-
 /* ===== sim.js ===== */
 // Simulation de démonstration, transferts entre agents, trafic de fusées, réponses de Jarvis et API publique.
 
@@ -2039,7 +2039,7 @@ const api = {
     return p.then((r) => { const reply = r || ''; if (reply) api.speak(reply); renderAgenda(); return reply; }).catch((e) => { console.warn(e); const r = localAnswer(text); api.speak(r); return r; });
   },
   delegate(agentId, task) { const r = delegate(agentId, task); if (r) api.speak(r.reply); return r ? r.reply : null; },
-  getPrompts, setPrompt, setPrompts, resetPrompts, setLLM, getLLM, getServer, fetchAgenda,
+  getPrompts, setPrompt, setPrompts, resetPrompts, setLLM, getLLM, getServer, fetchAgenda, fetchEtat,
   setServer(opts) { const out = setServer(opts); refreshAgenda(); return out; },
   onCommand: null,
   setAlerts(list) { data.alerts = list || []; renderAlerts(); }, setMemory(list) { data.memory = list || []; renderMemory(); }, setValidation(list) { data.validation = list || []; renderValidation(); },
@@ -2103,6 +2103,13 @@ data.jarvisPrompt = typeof stored.__global === 'string' ? stored.__global : DEFA
 data.agents.forEach((a) => { a.prompt = typeof stored[a.id] === 'string' ? stored[a.id] : (DEFAULT_PROMPTS[a.id] || ''); });
 const llm = Object.assign({ apiKey: '', model: 'claude-opus-5-5' }, loadJSON(STORAGE_LLM, {}));
 const remote = Object.assign({ url: '', code: '', timeZone: '' }, loadJSON(STORAGE_SERVER, {}));
+/* Servie par le serveur Jarvis lui-même : on s'y relie sans rien demander, et la session
+   du navigateur suffit, sans avoir à ressaisir le code. */
+if (!remote.url && typeof location !== 'undefined' && /^https?:/.test(location.protocol)) {
+  fetch('/api/sante').then((r) => (r.ok ? r.json() : null)).then((s) => {
+    if (s && s.ok && !remote.url) { remote.url = location.origin; saveJSON(STORAGE_SERVER, remote); }
+  }).catch(() => {});
+}
 data.llm = { configured: !!llm.apiKey, model: llm.model, label: MODELS[llm.model] || llm.model };
 
 function persistPrompts() { const out = { __global: data.jarvisPrompt }; data.agents.forEach((a) => { out[a.id] = a.prompt || ''; }); saveJSON(STORAGE_PROMPTS, out); }
@@ -2131,6 +2138,7 @@ async function askServer(text) {
   const res = await fetch(`${remote.url}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(remote.code ? { 'X-Jarvis-Code': remote.code } : {}) },
+    credentials: 'same-origin',
     body: JSON.stringify({ message: text, agent: 'jarvis' }),
   });
   if (!res.ok) throw new Error(res.status === 401 ? 'Code du serveur refusé' : `Serveur : ${res.status}`);
@@ -2139,7 +2147,7 @@ async function askServer(text) {
 /* État partagé : ce que le téléphone a décidé, la console l'applique. */
 async function fetchEtat() {
   if (!remote.url) return null;
-  const res = await fetch(`${remote.url}/api/etat`, { headers: remote.code ? { 'X-Jarvis-Code': remote.code } : {} });
+  const res = await fetch(`${remote.url}/api/etat`, { headers: remote.code ? { 'X-Jarvis-Code': remote.code } : {}, credentials: 'same-origin' });
   if (!res.ok) return null;
   const out = await res.json();
   if (out.fuseau) { remote.timeZone = out.fuseau; data.agendaTimeZone = out.fuseau; }
@@ -2147,7 +2155,7 @@ async function fetchEtat() {
 }
 async function fetchAgenda() {
   if (!remote.url) return null;
-  const res = await fetch(`${remote.url}/api/agenda`, { headers: remote.code ? { 'X-Jarvis-Code': remote.code } : {} });
+  const res = await fetch(`${remote.url}/api/agenda`, { headers: remote.code ? { 'X-Jarvis-Code': remote.code } : {}, credentials: 'same-origin' });
   if (!res.ok) return null;
   const out = await res.json();
   /* L'agenda vit dans le fuseau du serveur : sans cela, un navigateur réglé ailleurs
