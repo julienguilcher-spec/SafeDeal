@@ -6,6 +6,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import * as agenda from './agenda.js';
+import * as deals from './deals.js';
+import * as planificateur from './planificateur.js';
+import * as travail from './travail.js';
 import { ask, hasKey, MODEL, resetClient, verifierCle } from './brain.js';
 import { enregistrer } from './secrets.js';
 import { sendMail, mailConfigured, resetTransport, verifierSmtp, hoteParDefaut } from './mail.js';
@@ -229,6 +232,53 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'DELETE') return agenda.remove(mId[1]) ? send(res, 200, { ok: true }) : send(res, 404, { erreur: 'Événement introuvable' });
     }
 
+    /* ---- deals */
+    if (p === '/api/deals') {
+      if (req.method === 'GET') {
+        return send(res, 200, {
+          deals: deals.list({ ouverts: !!url.searchParams.get('ouverts') }),
+          totaux: deals.totaux(),
+          relances: deals.dormants().map((x) => ({ id: x.deal.id, nom: x.deal.nom, client: x.deal.client, depuis: x.depuis })),
+          etapes: deals.ETAPE_LABEL,
+        });
+      }
+      if (req.method === 'POST') {
+        const body = await readBody(req);
+        if (!String(body.nom || '').trim()) return send(res, 400, { erreur: 'Nom manquant' });
+        const d = deals.create(body);
+        etat.addLog(null, `Deal ouvert : ${deals.formatDeal(d)}`, 'manuel');
+        return send(res, 200, { deal: d });
+      }
+    }
+    const dId = p.match(/^\/api\/deals\/([\w-]+)$/);
+    if (dId) {
+      if (req.method === 'PATCH') { const body = await readBody(req); const d = deals.update(dId[1], body); return d ? send(res, 200, { deal: d }) : send(res, 404, { erreur: 'Deal introuvable' }); }
+      if (req.method === 'DELETE') return deals.remove(dId[1]) ? send(res, 200, { ok: true }) : send(res, 404, { erreur: 'Deal introuvable' });
+    }
+
+    /* ---- rendus des agents */
+    if (p === '/api/travaux' && req.method === 'GET') {
+      return send(res, 200, {
+        travaux: travail.liste({ agent: url.searchParams.get('agent') || '', limite: Number(url.searchParams.get('limite') || 20) }),
+        en_cours: travail.enCours().length,
+      });
+    }
+    const tId = p.match(/^\/api\/travaux\/([\w-]+)$/);
+    if (tId && req.method === 'GET') {
+      const t = travail.parId(tId[1]);
+      return t ? send(res, 200, { travail: t }) : send(res, 404, { erreur: 'Rendu introuvable' });
+    }
+
+    /* ---- brief : lecture sans envoi, ou envoi immédiat */
+    if (p === '/api/brief') {
+      if (req.method === 'GET') return send(res, 200, { texte: planificateur.texteBrief(), heure: planificateur.HEURE_BRIEF });
+      if (req.method === 'POST') {
+        if (!mailConfigured()) return send(res, 400, { erreur: "L'envoi de courriel n'est pas configuré" });
+        const r = await planificateur.envoyerBrief();
+        return send(res, 200, r);
+      }
+    }
+
     if (p === '/api/mail' && req.method === 'POST') {
       const body = await readBody(req);
       if (!mailConfigured()) return send(res, 400, { erreur: "L'envoi de courriel n'est pas configuré" });
@@ -251,9 +301,11 @@ if (process.argv[1] && process.argv[1].endsWith('server.js')) {
     console.log(`  Claude : ${hasKey() ? MODEL : 'non configuré (mode local)'}`);
     console.log(`  Courriel : ${mailConfigured() ? 'configuré' : 'non configuré'}`);
     console.log(`  Calendrier : /calendar.ics${CAL_KEY ? '?key=' + CAL_KEY : ''}`);
+    console.log(`  Brief : ${planificateur.HEURE_BRIEF} h, sauvegarde : ${planificateur.HEURE_SAUVEGARDE} h`);
     if (!ACCESS_CODE) console.log('  Attention : aucun code d\'accès, le serveur est ouvert.');
   });
-  const bye = () => { agenda.saveNow(); etat.saveNow(); process.exit(0); };
+  planificateur.demarrer();
+  const bye = () => { agenda.saveNow(); etat.saveNow(); deals.saveNow(); travail.saveNow(); process.exit(0); };
   process.on('SIGINT', bye); process.on('SIGTERM', bye);
 }
 export { server };

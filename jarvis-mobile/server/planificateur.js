@@ -1,0 +1,135 @@
+// Travaux réguliers : brief du matin, sauvegarde, repérage des relances.
+// Rien ici n'appelle Claude : tout est du formatage, donc aucun jeton consommé.
+import fs from 'node:fs';
+import path from 'node:path';
+import * as agenda from './agenda.js';
+import * as deals from './deals.js';
+import * as etat from './etat.js';
+import { sendMail, mailConfigured } from './mail.js';
+
+const DATA_DIR = process.env.JARVIS_DATA_DIR || path.join(process.cwd(), 'data');
+const FILE = path.join(DATA_DIR, 'planificateur.json');
+const TZ = process.env.JARVIS_TIMEZONE || 'Europe/Paris';
+
+/* Heures locales, modifiables par variable d'environnement. */
+const HEURE_BRIEF = Number(process.env.JARVIS_HEURE_BRIEF || 7);
+const HEURE_SAUVEGARDE = Number(process.env.JARVIS_HEURE_SAUVEGARDE || 3);
+
+/* On retient le jour du dernier passage : après un redémarrage, le brief
+   ne doit pas repartir une seconde fois. */
+let marques = {};
+try { marques = JSON.parse(fs.readFileSync(FILE, 'utf8')) || {}; } catch (_) { marques = {}; }
+function marquer(cle, jour) {
+  marques[cle] = jour;
+  try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(FILE, JSON.stringify(marques, null, 1)); } catch (_) {}
+}
+
+/* Date et heure locales, sans dépendance : Intl fait la conversion de fuseau. */
+function local(now = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('fr-FR', {
+    timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'long',
+  }).formatToParts(now).map((x) => [x.type, x.value]));
+  return { jour: `${p.year}-${p.month}-${p.day}`, heure: Number(p.hour), minute: Number(p.minute), nomJour: p.weekday };
+}
+
+const destinataire = () => process.env.MAIL_DEFAULT_TO || process.env.SMTP_USER || '';
+
+/* ------------------------------------------------------------------ brief */
+function texteBrief(now = new Date()) {
+  const l = local(now);
+  const lignes = [`Bonjour. Voici ta journée du ${l.nomJour} ${l.jour.split('-').reverse().join('/')}.`, ''];
+
+  const tous = agenda.upcoming(40);
+  const debutJour = new Date(now); debutJour.setHours(0, 0, 0, 0);
+  const auJour = (e) => local(new Date(e.start)).jour;
+  const aujourdhui = tous.filter((e) => auJour(e) === l.jour);
+  const troisJours = tous.filter((e) => auJour(e) !== l.jour && (new Date(e.start) - now) / 86400000 <= 3);
+
+  lignes.push(aujourdhui.length ? 'AUJOURD’HUI' : 'AUJOURD’HUI : rien de prévu.');
+  for (const e of aujourdhui) lignes.push(`  • ${agenda.formatEvent(e)}`);
+  if (troisJours.length) {
+    lignes.push('', 'DANS LES TROIS JOURS');
+    for (const e of troisJours) lignes.push(`  • ${agenda.formatEvent(e)}`);
+  }
+
+  const ouverts = deals.list({ ouverts: true });
+  if (ouverts.length) {
+    const t = deals.totaux();
+    lignes.push('', `DEALS EN COURS : ${ouverts.length}, soit ${deals.euros(t.ouvert)} en jeu`);
+    for (const d of ouverts.slice(0, 8)) lignes.push(`  • ${deals.formatDeal(d)}`);
+  }
+
+  const dorm = deals.dormants(now);
+  if (dorm.length) {
+    lignes.push('', 'À RELANCER');
+    for (const x of dorm.slice(0, 8)) lignes.push(`  • ${x.deal.nom}${x.deal.client ? ` (${x.deal.client})` : ''} : sans nouvelles depuis ${x.depuis} jours`);
+  }
+
+  lignes.push('', 'Jarvis');
+  return lignes.join('\n');
+}
+
+async function envoyerBrief(now = new Date()) {
+  const to = destinataire();
+  if (!mailConfigured() || !to) return { envoye: false, raison: 'courriel non configuré' };
+  const l = local(now);
+  await sendMail({ to, subject: `Jarvis : ta journée du ${l.jour.split('-').reverse().join('/')}`, text: texteBrief(now) });
+  etat.addLog(null, 'Brief du matin envoyé', 'planificateur');
+  return { envoye: true, to };
+}
+
+/* ------------------------------------------------------------- sauvegarde */
+function archive() {
+  /* Les écritures sont groupées de quelques dizaines de millisecondes : on les
+     force d'abord, sinon la sauvegarde manquerait les tout derniers changements. */
+  try { agenda.saveNow(); deals.saveNow(); etat.saveNow(); } catch (_) {}
+  const lire = (nom) => { try { return JSON.parse(fs.readFileSync(path.join(DATA_DIR, nom), 'utf8')); } catch (_) { return null; } };
+  return JSON.stringify({
+    date: new Date().toISOString(),
+    agenda: lire('agenda.json'),
+    deals: lire('deals.json'),
+    etat: lire('etat.json'),
+  }, null, 1);
+}
+
+async function envoyerSauvegarde(now = new Date()) {
+  const to = destinataire();
+  if (!mailConfigured() || !to) return { envoye: false, raison: 'courriel non configuré' };
+  const l = local(now);
+  const contenu = archive();
+  await sendMail({
+    to,
+    subject: `Jarvis : sauvegarde du ${l.jour}`,
+    text: "Sauvegarde quotidienne de l'agenda, des deals et du journal. Garde ce message : il permet de tout restaurer.",
+    attachments: [{ filename: `jarvis-${l.jour}.json`, content: contenu, contentType: 'application/json' }],
+  });
+  return { envoye: true, to, octets: Buffer.byteLength(contenu) };
+}
+
+/* ------------------------------------------------------------------ boucle */
+async function tick(now = new Date()) {
+  const l = local(now);
+  const faits = [];
+  if (l.heure === HEURE_BRIEF && marques.brief !== l.jour) {
+    marquer('brief', l.jour);
+    try { const r = await envoyerBrief(now); faits.push(`brief ${r.envoye ? 'envoyé' : r.raison}`); }
+    catch (e) { console.error('brief : échec', e.message); }
+  }
+  if (l.heure === HEURE_SAUVEGARDE && marques.sauvegarde !== l.jour) {
+    marquer('sauvegarde', l.jour);
+    try { const r = await envoyerSauvegarde(now); faits.push(`sauvegarde ${r.envoye ? 'envoyée' : r.raison}`); }
+    catch (e) { console.error('sauvegarde : échec', e.message); }
+  }
+  return faits;
+}
+
+let boucle = null;
+function demarrer() {
+  if (boucle) return;
+  /* Une vérification par minute suffit, et ne coûte rien. */
+  boucle = setInterval(() => { tick().catch(() => {}); }, 60000);
+  boucle.unref();
+}
+function arreter() { clearInterval(boucle); boucle = null; }
+
+export { demarrer, arreter, tick, texteBrief, envoyerBrief, envoyerSauvegarde, archive, local, HEURE_BRIEF, HEURE_SAUVEGARDE };

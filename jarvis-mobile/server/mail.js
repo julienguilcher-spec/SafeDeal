@@ -51,11 +51,15 @@ async function verifierSmtp({ host, port, user, pass }) {
   try { await Promise.race([t.verify(), limite]); } finally { try { t.close(); } catch (_) {} }
 }
 
-async function sendMail({ to, subject, text, html }) {
+async function sendMail({ to, subject, text, html, attachments }) {
   const t = getTransport();
   if (!t) throw new Error("L'envoi de courriel n'est pas configuré");
   const from = process.env.MAIL_FROM || process.env.SMTP_USER;
-  const info = await t.sendMail({ from, to, subject: subject || '(sans objet)', text: text || '', ...(html ? { html } : {}) });
+  const info = await t.sendMail({
+    from, to, subject: subject || '(sans objet)', text: text || '',
+    ...(html ? { html } : {}),
+    ...(attachments && attachments.length ? { attachments } : {}),
+  });
   return { id: info.messageId, accepted: info.accepted };
 }
 export { sendMail, mailConfigured, resetTransport, verifierSmtp, hoteParDefaut };

@@ -1,9 +1,11 @@
 // Cerveau : outils que Claude peut déclencher, et repli par règles quand aucune clé n'est fournie.
 import Anthropic from '@anthropic-ai/sdk';
 import * as agenda from './agenda.js';
+import * as deals from './deals.js';
 import { sendMail, mailConfigured } from './mail.js';
 import { AGENTS, JARVIS_PROMPT, byId, agentPrompt, ECOSYSTEMS } from './agents.js';
 import * as etat from './etat.js';
+import * as travail from './travail.js';
 
 const MODEL = process.env.JARVIS_MODEL || 'claude-haiku-5-5';
 const TZ = process.env.JARVIS_TIMEZONE || 'Europe/Paris';
@@ -14,7 +16,7 @@ function getClient() {
   return client;
 }
 const hasKey = () => !!process.env.ANTHROPIC_API_KEY;
-function resetClient() { client = null; }
+function resetClient() { client = null; travail.resetClient(); }
 /* Vérifie une clé sans consommer de jetons : la liste des modèles suffit. */
 async function verifierCle(cle) {
   const essai = new Anthropic({ apiKey: cle, maxRetries: 0, timeout: 20000, ...(process.env.ANTHROPIC_BASE_URL ? { baseURL: process.env.ANTHROPIC_BASE_URL } : {}) });
@@ -71,7 +73,64 @@ const TOOLS = [
       tache: { type: 'string', description: "Objectif confié, formulé clairement." },
     }, ['agent', 'tache']),
   },
+  {
+    name: 'creer_deal', strict: true,
+    description: "Ouvre le suivi d'un deal. À utiliser dès qu'une affaire, un devis, une proposition ou un client potentiel est évoqué pour la première fois.",
+    input_schema: obj({
+      nom: { type: 'string', description: "Intitulé court du deal. Exemple : « Refonte boutique Dupont »." },
+      client: { type: 'string', description: 'Nom du client ou de la société. Chaîne vide si inconnu.' },
+      montant: { type: 'integer', description: 'Montant en euros, entier. Zéro si inconnu.' },
+      etape: { type: 'string', description: `Étape parmi : ${deals.ETAPES.join(', ')}. « piste » par défaut.` },
+      prochaine_action: { type: 'string', description: 'Ce qui reste à faire. Chaîne vide si rien de précis.' },
+      notes: { type: 'string', description: 'Précisions utiles. Chaîne vide si aucune.' },
+    }, ['nom', 'client', 'montant', 'etape', 'prochaine_action', 'notes']),
+  },
+  {
+    name: 'maj_deal', strict: true,
+    description: "Met à jour un deal existant, retrouvé d'après quelques mots de son nom ou de son client. À utiliser quand une affaire avance, est signée ou est perdue.",
+    input_schema: obj({
+      recherche: { type: 'string', description: 'Mots présents dans le nom du deal ou du client.' },
+      etape: { type: 'string', description: `Nouvelle étape parmi : ${deals.ETAPES.join(', ')}. Chaîne vide pour ne pas changer.` },
+      montant: { type: 'integer', description: 'Nouveau montant en euros. Zéro pour ne pas changer.' },
+      prochaine_action: { type: 'string', description: 'Nouvelle prochaine action. Chaîne vide pour ne pas changer.' },
+      journal: { type: 'string', description: "Ce qui vient de se passer, en une phrase. Chaîne vide si rien à noter." },
+    }, ['recherche', 'etape', 'montant', 'prochaine_action', 'journal']),
+  },
+  {
+    name: 'lister_deals', strict: true,
+    description: "Donne les deals suivis, avec montant et étape. À utiliser pour « où en sont mes deals », « combien j'ai en jeu », « qu'est-ce qu'il faut relancer ».",
+    input_schema: obj({
+      ouverts_seulement: { type: 'boolean', description: 'Vrai pour ne garder que les deals ni gagnés ni perdus.' },
+    }, ['ouverts_seulement']),
+  },
+  {
+    name: 'chercher_historique', strict: true,
+    description: "Cherche dans la mémoire : journal des échanges, agenda passé et à venir, deals. À utiliser pour « qu'est-ce qu'on avait dit sur untel », « quand ai-je vu untel ».",
+    input_schema: obj({
+      termes: { type: 'string', description: 'Mots à chercher, par exemple un nom de client.' },
+    }, ['termes']),
+  },
 ];
+
+/* ------------------------------------------------------------ mémoire
+   Recherche à plat dans le journal, l'agenda et les deals. Sans index ni
+   dépendance : les volumes en jeu se comptent en centaines de lignes. */
+const aplati = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function chercherMemoire(termes) {
+  const mots = aplati(termes).split(/\s+/).filter((m) => m.length > 1);
+  if (!mots.length) return { total: 0, texte: '' };
+  const colle = (txt) => { const t = aplati(txt); return mots.every((m) => t.includes(m)); };
+
+  const evts = agenda.list({ limit: 400 }).filter((e) => colle(`${e.title} ${e.location} ${e.notes}`));
+  const dls = deals.list().filter((d) => colle(`${d.nom} ${d.client} ${d.notes} ${d.prochaine_action}`));
+  const lignes = etat.state.log.filter((l) => colle(l.text));
+
+  const bouts = [];
+  if (dls.length) bouts.push(`Deals : ${dls.map(deals.formatDeal).join(' ; ')}`);
+  if (evts.length) bouts.push(`Agenda : ${evts.slice(-8).map((e) => agenda.formatEvent(e)).join(' ; ')}`);
+  if (lignes.length) bouts.push(`Journal : ${lignes.slice(-8).map((l) => `${l.at.slice(0, 10)} ${l.text}`).join(' ; ')}`);
+  return { total: evts.length + dls.length + lignes.length, texte: bouts.join('. ') };
+}
 
 /* Exécute un outil et renvoie à la fois le texte pour Claude et l'action pour l'interface. */
 function runTool(name, input) {
@@ -106,6 +165,38 @@ function runTool(name, input) {
         .then(() => { etat.addLog(null, `Courriel envoyé à ${to} : ${input.sujet}`); return { text: `Courriel envoyé à ${to}.`, action: { type: 'mail_envoye', to, subject: input.sujet } }; })
         .catch((e) => ({ text: `L'envoi a échoué : ${e.message}`, action: null }));
     }
+    if (name === 'creer_deal') {
+      const d = deals.create({ nom: input.nom, client: input.client, montant: input.montant, etape: input.etape, prochaine_action: input.prochaine_action, notes: input.notes });
+      etat.addLog(null, `Deal ouvert : ${deals.formatDeal(d)}`);
+      return { text: `Deal ouvert : ${deals.formatDeal(d)}`, action: { type: 'deal_ajout', deal: d } };
+    }
+    if (name === 'maj_deal') {
+      const found = deals.find(input.recherche);
+      if (!found) return { text: `Aucun deal ne correspond à « ${input.recherche} ».`, action: null };
+      /* Les champs vides veulent dire « ne change pas » : le modèle doit toujours
+         remplir le schéma strict, on ne peut donc pas distinguer autrement. */
+      const patch = {};
+      if (input.etape) patch.etape = input.etape;
+      if (input.montant) patch.montant = input.montant;
+      if (input.prochaine_action) patch.prochaine_action = input.prochaine_action;
+      if (input.journal) patch.journal = input.journal;
+      const d = deals.update(found.id, patch);
+      etat.addLog(null, `Deal mis à jour : ${deals.formatDeal(d)}`);
+      return { text: `Mis à jour : ${deals.formatDeal(d)}`, action: { type: 'deal_maj', deal: d } };
+    }
+    if (name === 'lister_deals') {
+      const l = deals.list({ ouverts: !!input.ouverts_seulement });
+      if (!l.length) return { text: 'Aucun deal suivi.', action: null };
+      const t = deals.totaux();
+      const dorm = deals.dormants();
+      const relances = dorm.length ? ` À relancer : ${dorm.map((x) => `${x.deal.nom} (${x.depuis} j)`).join(', ')}.` : '';
+      return { text: `${l.map(deals.formatDeal).join(' ; ')}. Total en jeu : ${deals.euros(t.ouvert)}, signé : ${deals.euros(t.gagne)}.${relances}`, action: { type: 'deal_liste', deals: l, totaux: t } };
+    }
+    if (name === 'chercher_historique') {
+      const r = chercherMemoire(input.termes);
+      if (!r.total) return { text: `Rien trouvé sur « ${input.termes} ».`, action: null };
+      return { text: r.texte, action: { type: 'recherche', termes: input.termes, resultats: r.total } };
+    }
     if (name === 'deleguer_tache') {
       const a = byId(input.agent);
       if (!a) return { text: `Agent inconnu : ${input.agent}.`, action: null };
@@ -115,7 +206,14 @@ function runTool(name, input) {
       etat.setAgent(a.id, { state: 'working', task: input.tache });
       if (leader) { etat.setAgent(leader.id, { state: 'working' }); etat.addLog(leader.id, `Reçoit de Jarvis : ${input.tache}`); }
       etat.addLog(a.id, `Tâche confiée : ${input.tache}`);
-      return { text: leader ? `${leader.name} délègue à ${a.name} : ${input.tache}` : `${a.name} prend en charge : ${input.tache}`, action: { type: 'delegation', agent: a.id, leader: leader ? leader.id : null, task: input.tache } };
+      /* L'agent travaille pour de vrai, en arrière-plan : on ne fait pas attendre
+         l'utilisateur, et le rendu rejoindra le journal quand il sera prêt. */
+      const lance = travail.lancer(a.id, input.tache);
+      const suite = lance.ok ? ' Il s’y met, son rendu arrivera dans le journal.' : ` ${lance.raison}.`;
+      return {
+        text: (leader ? `${leader.name} délègue à ${a.name} : ${input.tache}` : `${a.name} prend en charge : ${input.tache}`) + suite,
+        action: { type: 'delegation', agent: a.id, leader: leader ? leader.id : null, task: input.tache, travail: lance.ok ? lance.travail.id : null },
+      };
     }
   } catch (e) {
     return { text: `L'outil ${name} a échoué : ${e.message}`, action: null };
@@ -131,6 +229,17 @@ function nowLine() {
   void off;
   return `Nous sommes ${human} (fuseau ${TZ}). Date ISO de référence : ${now.toISOString()}.`;
 }
+/* Les deals ouverts et les relances en attente sont donnés d'emblée : Jarvis
+   répond ainsi sans dépenser un aller-retour d'outil pour les cas courants. */
+function ligneDeals() {
+  const ouverts = deals.list({ ouverts: true });
+  if (!ouverts.length) return 'Aucun deal suivi pour le moment.';
+  const t = deals.totaux();
+  const dorm = deals.dormants();
+  const relance = dorm.length ? ` À relancer : ${dorm.map((x) => `${x.deal.nom} (${x.depuis} jours sans nouvelles)`).join(', ')}.` : '';
+  return `Deals en cours (${ouverts.length}, ${deals.euros(t.ouvert)} en jeu) : ${ouverts.slice(0, 10).map(deals.formatDeal).join(' ; ')}.${relance}`;
+}
+
 function systemFor(agentId) {
   const next = agenda.upcoming(6);
   const lines = [
@@ -139,6 +248,7 @@ function systemFor(agentId) {
     nowLine(),
     next.length ? `Prochains rendez-vous : ${next.map((e) => agenda.formatEvent(e)).join(' ; ')}.` : "L'agenda ne contient aucun rendez-vous à venir.",
     mailConfigured() ? "L'envoi de courriel est disponible." : "L'envoi de courriel n'est pas configuré : ne propose pas d'envoyer de message.",
+    ligneDeals(),
     '',
     "Quand tu inscris un événement, calcule toi-même la date ISO complète à partir de la date de référence ci-dessus, avec le bon décalage horaire. N'invente jamais un rendez-vous qui ne t'a pas été donné.",
     "Agis sans rien demander : durée soixante minutes par défaut, neuf heures du matin si l'heure manque, lieu et notes vides si rien n'est précisé. Ta réponse est une phrase affirmative, et elle ne se termine jamais par une question.",
@@ -239,6 +349,10 @@ async function ask({ message, agent = 'jarvis', history = [], onStep = null }) {
     supprimer_evenement: "Je retire le rendez-vous",
     lister_agenda: 'Je consulte ton agenda',
     envoyer_mail: "J'envoie le courriel",
+    creer_deal: "J'ouvre le suivi du deal",
+    maj_deal: 'Je mets le deal à jour',
+    lister_deals: 'Je regarde tes deals',
+    chercher_historique: 'Je fouille la mémoire',
     deleguer_tache: 'Je confie la tâche',
   };
   for (let turn = 0; turn < 6; turn++) {
@@ -271,4 +385,4 @@ async function ask({ message, agent = 'jarvis', history = [], onStep = null }) {
   return { reply: "Je n'ai pas réussi à terminer cette demande.", actions };
 }
 
-export { ask, localAnswer, TOOLS, runTool, systemFor, hasKey, MODEL, resetClient, verifierCle };
+export { ask, localAnswer, TOOLS, runTool, systemFor, hasKey, MODEL, resetClient, verifierCle, chercherMemoire };
