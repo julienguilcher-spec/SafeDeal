@@ -19,6 +19,7 @@ const el = {
   stMailUser: $('st-mail-user'), stMailPass: $('st-mail-pass'), stMailSave: $('st-mail-save'), stMailState: $('st-mail-state'),
   stMailRow: $('st-mail-row'), stMailBlock: $('st-mail-block'),
   photo: $('photo'), photoFile: $('photo-file'), jointe: $('jointe'), jointeImg: $('jointe-img'), jointeOff: $('jointe-off'),
+  stCourrierMot: $('st-courrier-mot'), stCourrierSave: $('st-courrier-save'), stCourrierState: $('st-courrier-state'),
   stPush: $('st-push'), stPushRow: $('st-push-row'), stPushBlock: $('st-push-block'), stPushOn: $('st-push-on'), stPushState: $('st-push-state'),
 };
 
@@ -518,6 +519,7 @@ el.settingsBtn.addEventListener('click', async () => {
     if (m.adresse) el.stMailUser.value = m.adresse;
     el.stMailState.textContent = m.mail ? `Connecté par ${m.serveur}` : '';
   } catch (_) {}
+  etatCourrier();
 });
 el.settingsClose.addEventListener('click', () => { el.settings.hidden = true; });
 function majReglages(s) {
@@ -617,6 +619,31 @@ el.stMailSave.addEventListener('click', async () => {
   } catch (e) { el.stMailState.textContent = e.message; }
   finally { el.stMailSave.disabled = false; }
 });
+
+/* ------------------------------------------------- parler à Jarvis par mail
+   L'expéditeur d'un courriel se falsifie : le mot de passage dans l'objet est
+   donc la seule barrière réelle, et sans lui la fonction reste éteinte. */
+async function etatCourrier() {
+  try {
+    const c = await api('/api/courrier');
+    el.stCourrierState.textContent = c.actif
+      ? `Actif${c.hote ? ` via ${c.hote}` : ''}. Mets le mot dans l\u2019objet de tes mails.`
+      : (c.mot ? "Mot enregistré, mais l'envoi de courriel n'est pas réglé." : '');
+    el.stCourrierSave.textContent = c.mot ? 'Changer' : 'Activer';
+  } catch (_) {}
+}
+el.stCourrierSave.addEventListener('click', async () => {
+  const mot = el.stCourrierMot.value.trim();
+  el.stCourrierSave.disabled = true;
+  el.stCourrierState.textContent = 'Enregistrement\u2026';
+  try {
+    await api('/api/courrier', { method: 'POST', body: JSON.stringify({ mot }) });
+    el.stCourrierMot.value = '';
+    await etatCourrier();
+  } catch (e) { el.stCourrierState.textContent = e.message; }
+  finally { el.stCourrierSave.disabled = false; }
+});
+
 el.stIcsCopy.addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(el.stIcs.value); el.stIcsCopy.textContent = 'Copié'; setTimeout(() => { el.stIcsCopy.textContent = 'Copier'; }, 1800); }
   catch (_) { el.stIcs.select(); }

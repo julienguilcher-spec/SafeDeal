@@ -149,6 +149,21 @@ Renseigne `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` et `MAIL_DEFAULT_TO
 Avec Gmail, crée un **mot de passe d'application** dans ton compte Google et mets-le dans `SMTP_PASS` :
 le mot de passe habituel est refusé. Sans ces variables, Jarvis ne propose pas d'envoyer de message.
 
+## Parler à Jarvis par mail
+
+Tu peux aussi lui écrire depuis n'importe quelle boîte : il relève la tienne toutes les trois
+minutes, exécute la demande et te répond par retour de courriel.
+
+Ouvre les réglages de l'application, rubrique **Parler à Jarvis par mail**, et choisis un
+**mot de passage**. Il devra figurer dans l'objet de chaque message : `réunion lundi — grenouille`.
+
+Ce mot est la vraie serrure. L'expéditeur d'un courriel se falsifie en trois lignes, donc le fait
+qu'un message vienne de ton adresse ne prouve rien ; c'est le mot qui autorise l'exécution. Garde-le
+pour toi, ne le mets pas dans une signature, et change-le si tu l'as écrit quelque part.
+
+Tant qu'aucun mot n'est défini, la fonction reste éteinte et rien n'est relevé. Pour une adresse
+autre que Gmail, Outlook, Yahoo ou iCloud, renseigne `IMAP_HOST`.
+
 ## La console 3D, à la même adresse
 
 Le serveur sert aussi la console 3D, sur **`/console`**. Un seul hébergement, une seule adresse :

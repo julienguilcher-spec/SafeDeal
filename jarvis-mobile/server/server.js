@@ -10,6 +10,7 @@ import * as deals from './deals.js';
 import * as planificateur from './planificateur.js';
 import * as travail from './travail.js';
 import * as notifications from './notifications.js';
+import * as courrier from './courrier.js';
 import { ask, hasKey, MODEL, resetClient, verifierCle } from './brain.js';
 import { enregistrer } from './secrets.js';
 import { sendMail, mailConfigured, resetTransport, verifierSmtp, hoteParDefaut } from './mail.js';
@@ -257,6 +258,22 @@ const server = http.createServer(async (req, res) => {
     if (dId) {
       if (req.method === 'PATCH') { const body = await readBody(req); const d = deals.update(dId[1], body); return d ? send(res, 200, { deal: d }) : send(res, 404, { erreur: 'Deal introuvable' }); }
       if (req.method === 'DELETE') return deals.remove(dId[1]) ? send(res, 200, { ok: true }) : send(res, 404, { erreur: 'Deal introuvable' });
+    }
+
+    /* ---- courrier entrant : parler à Jarvis par mail */
+    if (p === '/api/courrier' && req.method === 'GET') {
+      return send(res, 200, { actif: courrier.actif(), hote: courrier.hoteImap(), mot: !!process.env.JARVIS_MAIL_MOT });
+    }
+    if (p === '/api/courrier' && req.method === 'POST') {
+      const body = await readBody(req);
+      const mot = String(body.mot || '').trim();
+      if (!mot) { enregistrer('JARVIS_MAIL_MOT', ''); return send(res, 200, { actif: false, mot: false }); }
+      /* Un mot trop court se devine : il est la seule vraie barrière, puisque
+         l'expéditeur d'un courriel se falsifie. */
+      if (mot.length < 6) return send(res, 400, { erreur: 'Choisis un mot d’au moins six caractères' });
+      if (!mailConfigured()) return send(res, 400, { erreur: "Règle d'abord l'envoi de courriel" });
+      enregistrer('JARVIS_MAIL_MOT', mot);
+      return send(res, 200, { actif: courrier.actif(), hote: courrier.hoteImap(), mot: true });
     }
 
     /* ---- notifications sur le téléphone */

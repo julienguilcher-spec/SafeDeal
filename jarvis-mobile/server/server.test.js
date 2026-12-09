@@ -347,3 +347,50 @@ test('une image sans texte reçoit une consigne par défaut', async () => {
   assert.equal(blocs[0].type, 'image');
   assert.match(blocs[1].text, /Lis cette image/);
 });
+
+/* ------------------------------------------------- parler à Jarvis par mail */
+test('le mot de passage du courrier entrant exige le code d’accès', async () => {
+  assert.equal((await call('/api/courrier')).status, 401);
+  assert.equal((await call('/api/courrier', { method: 'POST', body: '{}' })).status, 401);
+});
+
+test('un mot trop court est refusé, et la fonction reste éteinte', async () => {
+  const res = await call('/api/courrier', auth({ method: 'POST', body: JSON.stringify({ mot: 'abc' }) }));
+  assert.equal(res.status, 400);
+  assert.equal((await (await call('/api/courrier', auth())).json()).actif, false);
+});
+
+test('sans envoi de courriel réglé, le mot de passage est refusé', async () => {
+  /* Sans identifiants, rien ne peut relever la boîte : mieux vaut le dire que
+     d'enregistrer un réglage qui ne servirait à rien. */
+  const res = await call('/api/courrier', auth({ method: 'POST', body: JSON.stringify({ mot: 'grenouille-bleue' }) }));
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).erreur, /envoi de courriel/i);
+});
+
+test('avec le courriel réglé, le mot de passage active la réception', async () => {
+  const { srv } = fauxSmtp();
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port;
+  /* Le faux serveur SMTP tient la boucle d'événements ouverte : sans ce finally,
+     un échec plus bas ferait pendre toute la suite au lieu de la faire tomber. */
+  try {
+  await call('/api/mail/config', auth({ method: 'POST', body: JSON.stringify({ adresse: 'moi@gmail.com', motdepasse: 'bon-mot-de-passe', serveur: '127.0.0.1', port }) }));
+  /* Le serveur de réception se déduit des domaines connus ; pour une adresse
+     servie par un hôte quelconque, il faut le nommer. */
+  process.env.IMAP_HOST = '127.0.0.1';
+
+  const out = await (await call('/api/courrier', auth({ method: 'POST', body: JSON.stringify({ mot: 'grenouille-bleue' }) }))).json();
+  assert.equal(out.actif, true);
+  assert.equal(out.mot, true);
+
+  const lu = await (await call('/api/courrier', auth())).json();
+  assert.equal(lu.actif, true);
+  assert.equal(lu.hote, '127.0.0.1');
+  /* Le mot lui-même ne ressort jamais : il autorise l'exécution de commandes. */
+  assert.equal(JSON.stringify(lu).includes('grenouille-bleue'), false);
+
+  /* Un mot vide éteint la fonction. */
+  assert.equal((await (await call('/api/courrier', auth({ method: 'POST', body: JSON.stringify({ mot: '' }) }))).json()).actif, false);
+  } finally { srv.close(); delete process.env.IMAP_HOST; }
+});

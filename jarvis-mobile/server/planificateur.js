@@ -7,6 +7,8 @@ import * as deals from './deals.js';
 import * as etat from './etat.js';
 import { sendMail, mailConfigured } from './mail.js';
 import * as notifications from './notifications.js';
+import * as courrier from './courrier.js';
+import { ask } from './brain.js';
 
 const DATA_DIR = process.env.JARVIS_DATA_DIR || path.join(process.cwd(), 'data');
 const FILE = path.join(DATA_DIR, 'planificateur.json');
@@ -140,12 +142,24 @@ async function rappels(now = new Date()) {
   return envoyes.length;
 }
 
+/* --------------------------------------------------------- courrier entrant
+   Relevé toutes les quelques minutes. Inactif tant qu'aucun mot de passage
+   n'est défini, et le module refuse de lui-même tout message qui n'en porte pas. */
+const MINUTES_COURRIER = Math.max(2, Number(process.env.JARVIS_MINUTES_COURRIER || 3));
+let compteurCourrier = 0;
+
 /* ------------------------------------------------------------------ boucle */
 async function tick(now = new Date()) {
   const l = local(now);
   const faits = [];
   try { const n = await rappels(now); if (n) faits.push(`${n} rappel(s)`); }
   catch (e) { console.error('rappels : échec', e.message); }
+
+  if (courrier.actif() && ++compteurCourrier >= MINUTES_COURRIER) {
+    compteurCourrier = 0;
+    try { const r = await courrier.relever({ ask }); if (r.traites) faits.push(`${r.traites} courriel(s) traité(s)`); }
+    catch (e) { console.error('courriel entrant : échec', e.message); }
+  }
   if (l.heure === HEURE_BRIEF && marques.brief !== l.jour) {
     marquer('brief', l.jour);
     try { const r = await envoyerBrief(now); faits.push(`brief ${r.envoye ? 'envoyé' : r.raison}`); }
@@ -168,4 +182,4 @@ function demarrer() {
 }
 function arreter() { clearInterval(boucle); boucle = null; }
 
-export { demarrer, arreter, tick, rappels, texteBrief, envoyerBrief, envoyerSauvegarde, archive, local, HEURE_BRIEF, HEURE_SAUVEGARDE, AVANCE_MIN };
+export { demarrer, arreter, tick, rappels, texteBrief, envoyerBrief, envoyerSauvegarde, archive, local, HEURE_BRIEF, HEURE_SAUVEGARDE, AVANCE_MIN, MINUTES_COURRIER };
