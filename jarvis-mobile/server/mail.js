@@ -3,6 +3,24 @@ import nodemailer from 'nodemailer';
 
 let transport = null;
 function mailConfigured() { return !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS); }
+
+/* Le port 465 parle TLS dès la connexion ; 587 commence en clair puis passe en TLS. */
+const secureFor = (port) => Number(port) === 465;
+
+/* Serveur d'envoi déduit du domaine de l'adresse : l'utilisateur n'a pas à le connaître. */
+function hoteParDefaut(adresse) {
+  const d = String(adresse || '').split('@')[1] || '';
+  if (/(^|\.)gmail\.com$|(^|\.)googlemail\.com$/i.test(d)) return { host: 'smtp.gmail.com', port: 465 };
+  if (/(^|\.)(outlook|hotmail|live|msn)\.[a-z.]+$/i.test(d)) return { host: 'smtp-mail.outlook.com', port: 587 };
+  if (/(^|\.)yahoo\.[a-z.]+$/i.test(d)) return { host: 'smtp.mail.yahoo.com', port: 465 };
+  if (/(^|\.)(icloud|me)\.com$/i.test(d)) return { host: 'smtp.mail.me.com', port: 587 };
+  if (/(^|\.)(orange|wanadoo)\.fr$/i.test(d)) return { host: 'smtp.orange.fr', port: 465 };
+  if (/(^|\.)free\.fr$/i.test(d)) return { host: 'smtp.free.fr', port: 465 };
+  if (/(^|\.)sfr\.fr$/i.test(d)) return { host: 'smtp.sfr.fr', port: 465 };
+  if (d) return { host: `smtp.${d}`, port: 465 };
+  return { host: '', port: 465 };
+}
+
 function getTransport() {
   if (!mailConfigured()) return null;
   if (!transport) {
@@ -10,12 +28,21 @@ function getTransport() {
     transport = nodemailer.createTransport({
       host: process.env.SMTP_HOST,
       port,
-      secure: port === 465,
+      secure: secureFor(port),
       auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
     });
   }
   return transport;
 }
+/* Les réglages changent depuis l'application : le transport en cache doit être rebâti. */
+function resetTransport() { transport = null; }
+
+/* Vérifie la connexion et le mot de passe avant d'enregistrer quoi que ce soit. */
+async function verifierSmtp({ host, port, user, pass }) {
+  const t = nodemailer.createTransport({ host, port: Number(port), secure: secureFor(port), auth: { user, pass } });
+  try { await t.verify(); } finally { t.close(); }
+}
+
 async function sendMail({ to, subject, text, html }) {
   const t = getTransport();
   if (!t) throw new Error("L'envoi de courriel n'est pas configuré");
@@ -23,4 +50,4 @@ async function sendMail({ to, subject, text, html }) {
   const info = await t.sendMail({ from, to, subject: subject || '(sans objet)', text: text || '', ...(html ? { html } : {}) });
   return { id: info.messageId, accepted: info.accepted };
 }
-export { sendMail, mailConfigured };
+export { sendMail, mailConfigured, resetTransport, verifierSmtp, hoteParDefaut };

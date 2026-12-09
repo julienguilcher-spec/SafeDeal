@@ -82,6 +82,13 @@
       <p class="hint" id="st-key-state"></p>
     </div>
     <div class="block">
+      <span class="k">Envoi de courriel</span>
+      <p class="hint">Pour que Jarvis puisse t'envoyer l'agenda ou un récapitulatif. Avec une adresse Gmail, il faut un mot de passe d'application, pas ton mot de passe habituel.</p>
+      <input id="st-mail-user" type="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ton.adresse@gmail.com" aria-label="Adresse d'envoi">
+      <div class="copyline"><input id="st-mail-pass" type="password" autocomplete="off" placeholder="mot de passe d'application" aria-label="Mot de passe d'application"><button id="st-mail-save">Connecter</button></div>
+      <p class="hint" id="st-mail-state"></p>
+    </div>
+    <div class="block">
       <span class="k">Agenda sur l'iPhone</span>
       <p class="hint">Ouvre ce lien sur le téléphone : l'application Calendrier propose de s'abonner, et les rendez-vous ajoutés par Jarvis apparaissent ensuite tout seuls.</p>
       <div class="copyline"><input id="st-ics" readonly aria-label="Adresse du calendrier"><button id="st-ics-copy">Copier</button></div>

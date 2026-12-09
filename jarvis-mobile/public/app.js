@@ -13,6 +13,7 @@ const el = {
   stBrain: $('st-brain'), stMail: $('st-mail'), stTz: $('st-tz'), stCount: $('st-count'),
   stIcs: $('st-ics'), stIcsCopy: $('st-ics-copy'), stIcsOpen: $('st-ics-open'), stLogout: $('st-logout'),
   stKey: $('st-key'), stKeySave: $('st-key-save'), stKeyState: $('st-key-state'),
+  stMailUser: $('st-mail-user'), stMailPass: $('st-mail-pass'), stMailSave: $('st-mail-save'), stMailState: $('st-mail-state'),
 };
 
 const store = {
@@ -360,6 +361,12 @@ el.who.addEventListener('click', () => { const ouvrir = el.agentsSheet.hidden; e
 el.settingsBtn.addEventListener('click', async () => {
   el.settings.hidden = false;
   try { const s = await fetch('/api/sante').then((r) => r.json()); state.sante = s; majReglages(s); } catch (_) {}
+  /* L'adresse d'envoi ne circule que sur une route protégée par le code. */
+  try {
+    const m = await api('/api/mail/config');
+    if (m.adresse) el.stMailUser.value = m.adresse;
+    el.stMailState.textContent = m.mail ? `Connecté par ${m.serveur}` : '';
+  } catch (_) {}
 });
 el.settingsClose.addEventListener('click', () => { el.settings.hidden = true; });
 function majReglages(s) {
@@ -379,6 +386,21 @@ el.stKeySave.addEventListener('click', async () => {
     el.stKeyState.textContent = out.claude ? `Connecté à ${out.modele}` : 'Clé refusée';
     const s = await fetch('/api/sante').then((r) => r.json()); state.sante = s; majReglages(s);
   } catch (e) { el.stKeyState.textContent = e.message; }
+});
+el.stMailSave.addEventListener('click', async () => {
+  const adresse = el.stMailUser.value.trim();
+  const motdepasse = el.stMailPass.value;
+  if (!adresse) { el.stMailState.textContent = "Écris d'abord ton adresse."; return; }
+  if (!motdepasse) { el.stMailState.textContent = "Colle le mot de passe d'application."; return; }
+  el.stMailSave.disabled = true;
+  el.stMailState.textContent = 'Connexion au serveur d\u2019envoi\u2026';
+  try {
+    const out = await api('/api/mail/config', { method: 'POST', body: JSON.stringify({ adresse, motdepasse }) });
+    el.stMailPass.value = '';
+    el.stMailState.textContent = `Connecté par ${out.serveur}. Demande-lui « envoie-moi l\u2019agenda de la semaine ».`;
+    const s = await fetch('/api/sante').then((r) => r.json()); state.sante = s; majReglages(s);
+  } catch (e) { el.stMailState.textContent = e.message; }
+  finally { el.stMailSave.disabled = false; }
 });
 el.stIcsCopy.addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(el.stIcs.value); el.stIcsCopy.textContent = 'Copié'; setTimeout(() => { el.stIcsCopy.textContent = 'Copier'; }, 1800); }

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import * as agenda from './agenda.js';
 import { ask, hasKey, MODEL, resetClient, verifierCle } from './brain.js';
 import { enregistrer } from './secrets.js';
-import { sendMail, mailConfigured } from './mail.js';
+import { sendMail, mailConfigured, resetTransport, verifierSmtp, hoteParDefaut } from './mail.js';
 import { AGENTS, ECOSYSTEMS } from './agents.js';
 import * as etat from './etat.js';
 
@@ -113,6 +113,51 @@ const server = http.createServer(async (req, res) => {
       }
       enregistrer('ANTHROPIC_API_KEY', cle); resetClient();
       return send(res, 200, { claude: true, modele: MODEL });
+    }
+
+    /* ---- réglages d'envoi de courriel : vérifiés avant d'être enregistrés ----
+       Ces routes sont après le contrôle du code : l'adresse de l'utilisateur
+       n'apparaît nulle part dans une réponse publique, /api/sante compris. */
+    if (p === '/api/mail/config' && req.method === 'GET') {
+      return send(res, 200, {
+        mail: mailConfigured(),
+        adresse: process.env.SMTP_USER || '',
+        serveur: process.env.SMTP_HOST || '',
+        port: Number(process.env.SMTP_PORT || 0) || null,
+      });
+    }
+
+    if (p === '/api/mail/config' && req.method === 'POST') {
+      const body = await readBody(req);
+      const adresse = String(body.adresse || '').trim();
+      const motdepasse = String(body.motdepasse || '');
+      if (!adresse) {
+        for (const k of ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'MAIL_FROM', 'MAIL_DEFAULT_TO']) enregistrer(k, '');
+        resetTransport();
+        return send(res, 200, { mail: false });
+      }
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(adresse)) return send(res, 400, { erreur: 'Adresse invalide' });
+      if (!motdepasse) return send(res, 400, { erreur: 'Mot de passe manquant' });
+      const defaut = hoteParDefaut(adresse);
+      const host = String(body.serveur || '').trim() || defaut.host;
+      const port = Number(body.port) || defaut.port;
+      if (!host) return send(res, 400, { erreur: "Serveur d'envoi introuvable pour cette adresse" });
+      try {
+        await verifierSmtp({ host, port, user: adresse, pass: motdepasse });
+      } catch (e) {
+        /* Gmail et consorts renvoient un message technique : on garde l'essentiel. */
+        const msg = String((e && e.message) || e).split('\n')[0].slice(0, 160);
+        return send(res, 400, { erreur: `Connexion refusée par ${host} : ${msg}` });
+      }
+      enregistrer('SMTP_HOST', host);
+      enregistrer('SMTP_PORT', String(port));
+      enregistrer('SMTP_USER', adresse);
+      enregistrer('SMTP_PASS', motdepasse);
+      enregistrer('MAIL_FROM', adresse);
+      /* « Envoie-moi l'agenda » : sans destinataire, Jarvis écrit à cette adresse. */
+      enregistrer('MAIL_DEFAULT_TO', adresse);
+      resetTransport();
+      return send(res, 200, { mail: true, adresse, serveur: host, port });
     }
 
     if (p === '/api/agents') return send(res, 200, { agents: AGENTS.map(({ id, name, role, eco, leader }) => ({ id, name, role, eco, leader: !!leader })), ecosystemes: ECOSYSTEMS });

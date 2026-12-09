@@ -1,6 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import net from 'node:net';
 import fs from 'node:fs';
 
 const DATA = '/tmp/claude-0/s/787363605620/scratchpad/server-test';
@@ -203,4 +204,94 @@ test('une clé invalide est refusée et rien n’est enregistré', async () => {
   assert.equal(res.status, 400);
   assert.equal((await (await call('/api/sante')).json()).claude, false);
   delete process.env.ANTHROPIC_BASE_URL;
+});
+
+/* ------------------------------------------------------------------ courriel
+   Faux serveur SMTP : juste assez de dialogue pour que nodemailer authentifie.
+   Le mot de passe « bon-mot-de-passe » passe, tout autre est refusé. */
+function fauxSmtp() {
+  const sessions = [];
+  const srv = net.createServer((sock) => {
+    let attendu = null;
+    sock.write('220 faux.smtp ESMTP\r\n');
+    sock.on('data', (buf) => {
+      for (const ligne of buf.toString('utf8').split('\r\n').filter(Boolean)) {
+        if (attendu === 'plain') {
+          attendu = null;
+          const [, user, pass] = Buffer.from(ligne, 'base64').toString('utf8').split('\0');
+          sessions.push({ user, pass });
+          sock.write(pass === 'bon-mot-de-passe' ? '235 ok\r\n' : '535 mot de passe refusé\r\n');
+          continue;
+        }
+        if (/^EHLO|^HELO/i.test(ligne)) { sock.write('250-faux.smtp\r\n250 AUTH PLAIN LOGIN\r\n'); continue; }
+        if (/^AUTH PLAIN$/i.test(ligne)) { attendu = 'plain'; sock.write('334 \r\n'); continue; }
+        if (/^AUTH PLAIN /i.test(ligne)) {
+          const [, user, pass] = Buffer.from(ligne.slice(11).trim(), 'base64').toString('utf8').split('\0');
+          sessions.push({ user, pass });
+          sock.write(pass === 'bon-mot-de-passe' ? '235 ok\r\n' : '535 mot de passe refusé\r\n');
+          continue;
+        }
+        if (/^QUIT/i.test(ligne)) { sock.write('221 bye\r\n'); sock.end(); continue; }
+        sock.write('250 ok\r\n');
+      }
+    });
+    sock.on('error', () => {});
+  });
+  return { srv, sessions };
+}
+
+test("les réglages de courriel exigent le code d'accès", async () => {
+  assert.equal((await call('/api/mail/config')).status, 401);
+  assert.equal((await call('/api/mail/config', { method: 'POST', body: '{}' })).status, 401);
+});
+
+test("au départ, l'envoi de courriel n'est pas configuré", async () => {
+  const out = await (await call('/api/mail/config', auth())).json();
+  assert.equal(out.mail, false);
+  assert.equal(out.adresse, '');
+});
+
+test('une adresse mal formée est refusée', async () => {
+  const res = await call('/api/mail/config', auth({ method: 'POST', body: JSON.stringify({ adresse: 'pas-une-adresse', motdepasse: 'x' }) }));
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).erreur, /invalide/i);
+});
+
+test('un mot de passe refusé par le serveur SMTP n’est pas enregistré', async () => {
+  const { srv } = fauxSmtp();
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port;
+  const res = await call('/api/mail/config', auth({ method: 'POST', body: JSON.stringify({ adresse: 'moi@exemple.fr', motdepasse: 'mauvais', serveur: '127.0.0.1', port }) }));
+  assert.equal(res.status, 400);
+  assert.equal((await (await call('/api/mail/config', auth())).json()).mail, false, 'rien ne doit être enregistré');
+  srv.close();
+});
+
+test('un mot de passe valide configure l’envoi, sans jamais être renvoyé', async () => {
+  const { srv, sessions } = fauxSmtp();
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port;
+  const out = await (await call('/api/mail/config', auth({ method: 'POST', body: JSON.stringify({ adresse: 'moi@exemple.fr', motdepasse: 'bon-mot-de-passe', serveur: '127.0.0.1', port }) }))).json();
+  assert.equal(out.mail, true);
+  assert.equal(out.serveur, '127.0.0.1');
+  assert.ok(sessions.some((s) => s.user === 'moi@exemple.fr'), 'le serveur SMTP a bien été contacté');
+
+  const lu = await (await call('/api/mail/config', auth())).json();
+  assert.equal(lu.mail, true);
+  assert.equal(lu.adresse, 'moi@exemple.fr');
+  assert.equal(JSON.stringify(lu).includes('bon-mot-de-passe'), false, 'le mot de passe ne sort jamais');
+
+  assert.equal((await (await call('/api/sante')).json()).mail, true);
+  /* /api/sante est public : l'adresse ne doit pas y figurer. */
+  assert.equal((await (await call('/api/sante')).text()).includes('moi@exemple.fr'), false);
+
+  /* Jarvis écrit à cette adresse quand on ne lui en donne aucune. */
+  assert.equal(process.env.MAIL_DEFAULT_TO, 'moi@exemple.fr');
+  srv.close();
+});
+
+test('on peut débrancher le courriel', async () => {
+  const out = await (await call('/api/mail/config', auth({ method: 'POST', body: JSON.stringify({ adresse: '' }) }))).json();
+  assert.equal(out.mail, false);
+  assert.equal((await (await call('/api/sante')).json()).mail, false);
 });
