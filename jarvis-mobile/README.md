@@ -70,7 +70,7 @@ Le téléphone doit joindre le serveur, donc il faut une adresse publique en HTT
 
 | Voie | Pour qui | En deux mots |
 |---|---|---|
-| Render | le plus simple | Le dépôt contient `render.yaml` : « New », « Blueprint », choisis le dépôt, Render lit tout seul le dossier, la commande, le disque et la liste des variables à renseigner. |
+| Render | le plus simple | `render.yaml` est à la racine du dépôt : « New », « Blueprint », choisis le dépôt, Render lit tout seul le dossier, la branche, la commande, le disque et la liste des variables à renseigner. |
 | Railway | aussi simple | « New project », « Deploy from GitHub », dossier racine `jarvis-mobile`, puis ajoute un volume monté sur `/data` et la variable `JARVIS_DATA_DIR=/data`. Le fichier `railway.json` donne déjà la commande et la vérification de santé. |
 | Un petit serveur à toi | contrôle total | `npm install`, `npm start`, et un reverse proxy en HTTPS devant. |
 | Ton Mac | essai rapide | `npm start`, puis un tunnel (`cloudflared tunnel --url http://localhost:8787`) pour obtenir une adresse publique le temps d'un test. |
@@ -118,6 +118,19 @@ Exemples qui fonctionnent sans rien configurer :
 
 Avec une clé API, Jarvis comprend des formulations libres, croise l'agenda, et peut envoyer un courriel.
 
+## La clé API
+
+Sans clé, Jarvis note les rendez-vous formulés simplement. Avec une clé, il comprend des phrases libres,
+croise l'agenda et rédige. Pour l'obtenir :
+
+1. Va sur `console.anthropic.com`, crée un compte, puis **Billing** et ajoute un crédit (cinq dollars suffisent pour commencer).
+2. **API keys**, puis **Create key**. Copie la clé, qui commence par `sk-ant-`. Elle ne sera plus affichée ensuite.
+3. Dans Jarvis sur le téléphone : icône des réglages, section **Clé API Anthropic**, colle-la, **Enregistrer**.
+
+La clé est vérifiée sans rien consommer, puis gardée sur le serveur, dans le dossier des données.
+Elle ne redescend jamais sur le téléphone. Sur un hébergeur, tu peux aussi la mettre dans la variable
+`ANTHROPIC_API_KEY`, qui a la priorité.
+
 ## Courriel
 
 Renseigne `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` et `MAIL_DEFAULT_TO`.
@@ -156,5 +169,6 @@ envoyer un courriel, confier une tâche à un agent.
 npm test
 ```
 
-Vingt-huit tests : lecture des dates en français, conformité du flux iCalendar, routes du serveur, code d'accès,
-et la boucle d'outils de Claude vérifiée contre un faux service, sans dépenser de crédit.
+Trente-quatre tests : lecture des dates en français, conformité du flux iCalendar, routes du serveur, code d'accès,
+état partagé, flux des étapes, requêtes croisées, et la boucle d'outils de Claude vérifiée contre un faux service,
+sans dépenser de crédit.

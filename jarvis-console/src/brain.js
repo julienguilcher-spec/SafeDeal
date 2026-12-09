@@ -83,6 +83,15 @@ async function askServer(text) {
   if (!res.ok) throw new Error(res.status === 401 ? 'Code du serveur refusé' : `Serveur : ${res.status}`);
   return res.json();
 }
+/* État partagé : ce que le téléphone a décidé, la console l'applique. */
+async function fetchEtat() {
+  if (!remote.url) return null;
+  const res = await fetch(`${remote.url}/api/etat`, { headers: remote.code ? { 'X-Jarvis-Code': remote.code } : {} });
+  if (!res.ok) return null;
+  const out = await res.json();
+  if (out.fuseau) { remote.timeZone = out.fuseau; data.agendaTimeZone = out.fuseau; }
+  return out;
+}
 async function fetchAgenda() {
   if (!remote.url) return null;
   const res = await fetch(`${remote.url}/api/agenda`, { headers: remote.code ? { 'X-Jarvis-Code': remote.code } : {} });
@@ -264,4 +273,4 @@ async function askJarvisInner(text) {
 
 async function askJarvis(text) { return askJarvisInner(text); }
 
-export { askJarvis, setServer, getServer, fetchAgenda, delegate, getPrompts, setPrompt, setPrompts, resetPrompts, promptLabel, setLLM, getLLM, MODELS, DEFAULT_GLOBAL_PROMPT, DEFAULT_PROMPTS, findAgentIn };
+export { askJarvis, setServer, getServer, fetchAgenda, fetchEtat, delegate, getPrompts, setPrompt, setPrompts, resetPrompts, promptLabel, setLLM, getLLM, MODELS, DEFAULT_GLOBAL_PROMPT, DEFAULT_PROMPTS, findAgentIn };

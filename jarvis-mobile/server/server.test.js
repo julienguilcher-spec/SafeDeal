@@ -161,3 +161,46 @@ test('sans le code, une page tierce reste refusée', async () => {
   const res = await call('/api/agenda', { headers: { Origin: 'https://ailleurs.exemple' } });
   assert.equal(res.status, 401);
 });
+
+test("l'état partagé suit les délégations et se relit", async () => {
+  delete process.env.ANTHROPIC_API_KEY;
+  await call('/api/chat', auth({ method: 'POST', body: JSON.stringify({ message: 'Demande au design de refaire la maquette mobile' }) }));
+  const e = await (await call('/api/etat', auth())).json();
+  assert.equal(e.agents.design.state, 'working');
+  assert.match(e.agents.design.task, /maquette/i);
+  assert.equal(e.agents.ceo.state, 'working', 'le CEO du studio est mobilisé');
+  assert.ok(e.log.some((l) => /maquette/i.test(l.text)), 'le journal garde la trace');
+  assert.ok(Array.isArray(e.agenda));
+  assert.ok(e.revision > 0);
+});
+
+test("la console peut écrire dans l'état partagé", async () => {
+  const before = (await (await call('/api/etat', auth())).json()).revision;
+  await call('/api/etat', auth({ method: 'POST', body: JSON.stringify({ agent: 'qa', state: 'waiting', task: 'Attend la build', log: 'QA mis en attente' }) }));
+  const e = await (await call('/api/etat', auth())).json();
+  assert.equal(e.agents.qa.state, 'waiting');
+  assert.ok(e.revision > before, 'la révision augmente');
+});
+
+test('le flux rend compte des étapes puis du résultat', async () => {
+  delete process.env.ANTHROPIC_API_KEY;
+  const res = await call('/api/chat', auth({ method: 'POST', body: JSON.stringify({ message: 'Note un café avec Leroy lundi à 10h', flux: true }) }));
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type'), /text\/event-stream/);
+  const texte = await res.text();
+  const messages = texte.split('\n\n').filter((l) => l.startsWith('data: ')).map((l) => JSON.parse(l.slice(6)));
+  assert.ok(messages.some((m) => m.etape), 'au moins une étape');
+  const fin = messages.find((m) => m.fin);
+  assert.ok(fin, 'un message de fin');
+  assert.match(fin.fin.reply, /noté/i);
+  assert.ok(fin.fin.agenda.some((e) => /Leroy/.test(e.title)));
+});
+
+test('une clé invalide est refusée et rien n’est enregistré', async () => {
+  delete process.env.ANTHROPIC_API_KEY;
+  process.env.ANTHROPIC_BASE_URL = 'http://127.0.0.1:1';   // personne n'écoute
+  const res = await call('/api/cle', auth({ method: 'POST', body: JSON.stringify({ cle: 'sk-ant-faux' }) }));
+  assert.equal(res.status, 400);
+  assert.equal((await (await call('/api/sante')).json()).claude, false);
+  delete process.env.ANTHROPIC_BASE_URL;
+});

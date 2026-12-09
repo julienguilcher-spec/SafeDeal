@@ -47,10 +47,17 @@
   </section>
 
   <section id="view-agenda" class="view">
-    <div id="agenda-list"></div>
+    <div id="week-head">
+      <button id="week-prev" class="icon" aria-label="Semaine précédente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <button id="week-label" aria-label="Revenir à aujourd'hui"></button>
+      <button id="week-next" class="icon" aria-label="Semaine suivante"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div>
+    <div id="week-days" role="tablist"></div>
+    <div id="day-list"></div>
     <form id="agenda-add">
-      <input id="agenda-text" type="text" placeholder="Déjeuner Dupont vendredi à 13h" aria-label="Nouvel événement" autocomplete="off">
-      <button type="submit" aria-label="Ajouter">Ajouter</button>
+      <input id="agenda-text" type="text" placeholder="Déjeuner Dupont à 13h" aria-label="Quoi et quand" autocomplete="off">
+      <input id="agenda-place" type="text" placeholder="Lieu (facultatif)" aria-label="Lieu" autocomplete="off">
+      <button type="submit">Ajouter</button>
     </form>
   </section>
 
@@ -68,7 +75,12 @@
     <div class="row"><span class="k">Courriel</span><span class="v" id="st-mail">…</span></div>
     <div class="row"><span class="k">Fuseau</span><span class="v" id="st-tz">…</span></div>
     <div class="row"><span class="k">Événements</span><span class="v" id="st-count">…</span></div>
-    <label class="row toggle"><span class="k">Lire les réponses à voix haute</span><input type="checkbox" id="st-voice" checked></label>
+    <div class="block">
+      <span class="k">Clé API Anthropic</span>
+      <p class="hint">Sans elle, Jarvis tient l'agenda par règles simples. Avec elle, il comprend des phrases libres. La clé reste sur le serveur, jamais sur le téléphone.</p>
+      <div class="copyline"><input id="st-key" type="password" autocomplete="off" placeholder="sk-ant-…" aria-label="Clé API"><button id="st-key-save">Enregistrer</button></div>
+      <p class="hint" id="st-key-state"></p>
+    </div>
     <div class="block">
       <span class="k">Agenda sur l'iPhone</span>
       <p class="hint">Ouvre ce lien sur le téléphone : l'application Calendrier propose de s'abonner, et les rendez-vous ajoutés par Jarvis apparaissent ensuite tout seuls.</p>

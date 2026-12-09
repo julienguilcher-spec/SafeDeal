@@ -3,6 +3,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import * as agenda from './agenda.js';
 import { sendMail, mailConfigured } from './mail.js';
 import { AGENTS, JARVIS_PROMPT, byId, agentPrompt, ECOSYSTEMS } from './agents.js';
+import * as etat from './etat.js';
 
 const MODEL = process.env.JARVIS_MODEL || 'claude-opus-5-5';
 const TZ = process.env.JARVIS_TIMEZONE || 'Europe/Paris';
@@ -13,6 +14,13 @@ function getClient() {
   return client;
 }
 const hasKey = () => !!process.env.ANTHROPIC_API_KEY;
+function resetClient() { client = null; }
+/* Vérifie une clé sans consommer de jetons : la liste des modèles suffit. */
+async function verifierCle(cle) {
+  const essai = new Anthropic({ apiKey: cle, maxRetries: 0, timeout: 20000, ...(process.env.ANTHROPIC_BASE_URL ? { baseURL: process.env.ANTHROPIC_BASE_URL } : {}) });
+  await essai.models.list({ limit: 1 });
+  return true;
+}
 
 /* ---------------------------------------------------------------- outils */
 const obj = (props, required) => ({ type: 'object', properties: props, required, additionalProperties: false });
@@ -70,6 +78,7 @@ function runTool(name, input) {
   try {
     if (name === 'ajouter_evenement') {
       const ev = agenda.create({ title: input.titre, start: input.debut, durationMinutes: input.duree_minutes || 60, location: input.lieu || '', notes: input.notes || '' });
+      etat.addLog(null, `Agenda : ${agenda.formatEvent(ev)}`);
       return { text: `Inscrit : ${agenda.formatEvent(ev)}`, action: { type: 'agenda_ajout', event: ev } };
     }
     if (name === 'deplacer_evenement') {
@@ -94,7 +103,7 @@ function runTool(name, input) {
       const to = input.destinataire || process.env.MAIL_DEFAULT_TO || '';
       if (!to) return { text: 'Aucune adresse de destinataire.', action: null };
       return sendMail({ to, subject: input.sujet, text: input.corps })
-        .then(() => ({ text: `Courriel envoyé à ${to}.`, action: { type: 'mail_envoye', to, subject: input.sujet } }))
+        .then(() => { etat.addLog(null, `Courriel envoyé à ${to} : ${input.sujet}`); return { text: `Courriel envoyé à ${to}.`, action: { type: 'mail_envoye', to, subject: input.sujet } }; })
         .catch((e) => ({ text: `L'envoi a échoué : ${e.message}`, action: null }));
     }
     if (name === 'deleguer_tache') {
@@ -102,6 +111,10 @@ function runTool(name, input) {
       if (!a) return { text: `Agent inconnu : ${input.agent}.`, action: null };
       const eco = ECOSYSTEMS[a.eco];
       const leader = a.leader ? null : byId(eco.leader);
+      /* L'état part dans la mémoire commune : la console 3D verra l'agent se mettre au travail. */
+      etat.setAgent(a.id, { state: 'working', task: input.tache });
+      if (leader) { etat.setAgent(leader.id, { state: 'working' }); etat.addLog(leader.id, `Reçoit de Jarvis : ${input.tache}`); }
+      etat.addLog(a.id, `Tâche confiée : ${input.tache}`);
       return { text: leader ? `${leader.name} délègue à ${a.name} : ${input.tache}` : `${a.name} prend en charge : ${input.tache}`, action: { type: 'delegation', agent: a.id, leader: leader ? leader.id : null, task: input.tache } };
     }
   } catch (e) {
@@ -137,9 +150,28 @@ const strip = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀
 const ALIASES = { ceo: ['ceo', 'patron'], design: ['design', 'graphiste'], constructeur: ['constructeur', 'dev', 'integration'], qa: ['qa', 'qualite', 'tests'], admin: ['admin', 'boutique'], veille: ['veille'], business: ['business', 'analyse'], publicite: ['publicite', 'pub', 'ads'], commandes: ['commandes', 'logistique'], 'ceo-kcl': ['ceo-kcl', 'ceo kcl'], 'veilleur-keats': ['veilleur', 'keats'], planning: ['planning', 'calendrier'], readings: ['readings', 'lectures'], 'controle-qualite': ['controle qualite', 'relecture'], 'essais-coach': ['essai', 'essais', 'dissertation'], revision: ['revision', 'fiches'], videos: ['videos', 'video'], 'exos-maths-stats': ['exos', 'exercices', 'maths', 'stats'], redacteur: ['redacteur', 'article'] };
 function findAgentIn(text) {
   const t = ` ${strip(text)} `;
-  let best = null, len = 0;
-  AGENTS.forEach((a) => { [strip(a.name), ...(ALIASES[a.id] || [])].forEach((n) => { if (n && t.includes(` ${n} `) && n.length > len) { best = a; len = n.length; } }); });
-  return best;
+  let best = null, len = 0, trouve = '';
+  AGENTS.forEach((a) => { [strip(a.name), ...(ALIASES[a.id] || [])].forEach((n) => { if (n && t.includes(` ${n} `) && n.length > len) { best = a; len = n.length; trouve = n; } }); });
+  return best ? { agent: best, nom: trouve } : null;
+}
+/* Isole l'objectif : on retire le verbe, la préposition et le nom de l'agent.
+   Les alternatives vont du plus long au plus court, sinon « au » se fait manger par « a ». */
+function extraireTache(texte, nomAgent) {
+  let s = String(texte || '').trim().replace(/’/g, "'");
+  s = s.replace(/^\s*(?:est-ce que tu peux|peux-tu|tu peux|il faut que tu|j'aimerais que tu)\s+/i, '');
+  s = s.replace(/^\s*(?:demander|demandes|demande|dire|dis|confier|confies|confie|déléguer|déléguer|délègue|deleguer|delegue|charger|charge|lancer|lance|faire|fais)\s*/i, '');
+  s = s.replace(/^\s*(?:aux|au|à|a)\s+/i, '');
+  s = s.replace(/^\s*(?:l'|les|le|la)\s*/i, '');
+  if (nomAgent) {
+    /* Le nom repéré est sans accents : on compare sur une copie normalisée de même longueur,
+       puis on coupe l'original à la même position, pour ne pas rater « rédacteur ». */
+    const plat = s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const i = plat.indexOf(nomAgent);
+    if (i >= 0 && i <= 3) s = s.slice(i + nomAgent.length);
+  }
+  s = s.replace(/^\s*(?:de |d'|qu'il |qu'elle |pour )\s*/i, '');
+  s = agenda.cleanTitle(s);
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 function localAnswer(text) {
   const t = strip(text);
@@ -150,6 +182,7 @@ function localAnswer(text) {
     const when = agenda.parseFrenchDate(text);
     if (when) {
       const ev = agenda.create({ title: agenda.cleanTitle(text.replace(/^\s*(ajoute|note|inscris|mets)\s+(moi\s+)?/i, '')), start: when });
+      etat.addLog(null, `Agenda : ${agenda.formatEvent(ev)}`);
       actions.push({ type: 'agenda_ajout', event: ev });
       return { reply: `C'est noté : ${agenda.formatEvent(ev)}.`, actions };
     }
@@ -162,17 +195,20 @@ function localAnswer(text) {
     return { reply: `Tu as ${list.length} rendez-vous à venir. ${agenda.formatEvent(list[0])}.`, actions };
   }
   // délégation
-  const mDel = t.match(/(?:demande|dis|confie|delegue|charge|lance)\s+(?:a|au|aux)?\s*(.*)/);
-  if (mDel) {
-    const a = findAgentIn(mDel[1] || text);
-    if (a) {
-      const task = agenda.cleanTitle(text).replace(/^(demande|dis|confie|delegue|charge|lance)\s+(a|au|aux)?\s*/i, '');
+  if (/\b(demande|demander|demandes|dis|dire|confie|confier|delegue|deleguer|charge|charger|lance|lancer|fais|faire)\b/.test(t)) {
+    const found = findAgentIn(text);
+    if (found) {
+      const a = found.agent;
+      const task = extraireTache(text, found.nom);
+      etat.setAgent(a.id, { state: 'working', task });
+      if (!a.leader) etat.setAgent(ECOSYSTEMS[a.eco].leader, { state: 'working' });
+      etat.addLog(a.id, `Tâche confiée : ${task}`);
       actions.push({ type: 'delegation', agent: a.id, leader: a.leader ? null : ECOSYSTEMS[a.eco].leader, task });
       return { reply: `Entendu, ${a.name} s'en occupe.`, actions };
     }
   }
-  const agent = findAgentIn(text);
-  if (agent && /\b(qui|quoi|fait|role|statut)\b/.test(t)) return { reply: `${agent.name} : ${agent.role}.`, actions };
+  const trouve = findAgentIn(text);
+  if (trouve && /\b(qui|quoi|fait|role|statut)\b/.test(t)) return { reply: `${trouve.agent.name} : ${trouve.agent.role}.`, actions };
   if (/\b(bonjour|salut|hello|coucou)\b/.test(t)) {
     const next = agenda.upcoming(1);
     return { reply: next.length ? `Bonjour. Prochain rendez-vous : ${agenda.formatEvent(next[0])}.` : 'Bonjour. Aucun rendez-vous à venir.', actions };
@@ -181,10 +217,12 @@ function localAnswer(text) {
 }
 
 /* ---------------------------------------------------------------- conversation */
-async function ask({ message, agent = 'jarvis', history = [] }) {
+async function ask({ message, agent = 'jarvis', history = [], onStep = null }) {
+  const step = (type, texte) => { if (onStep) { try { onStep({ type, texte }); } catch (_) {} } };
   const text = String(message || '').trim();
   if (!text) return { reply: '', actions: [] };
-  if (!hasKey()) return localAnswer(text);
+  etat.addLog(agent === 'jarvis' ? null : agent, `Toi : ${text}`);
+  if (!hasKey()) { step('reflexion', 'Je regarde'); return localAnswer(text); }
 
   const anthropic = getClient();
   const messages = [...history.slice(-10).map((h) => ({ role: h.role === 'assistant' ? 'assistant' : 'user', content: String(h.content || '') })), { role: 'user', content: text }];
@@ -194,7 +232,16 @@ async function ask({ message, agent = 'jarvis', history = [] }) {
     output_config: { effort: 'low' },
   };
 
+  const LIBELLES = {
+    ajouter_evenement: "J'inscris le rendez-vous",
+    deplacer_evenement: 'Je déplace le rendez-vous',
+    supprimer_evenement: "Je retire le rendez-vous",
+    lister_agenda: 'Je consulte ton agenda',
+    envoyer_mail: "J'envoie le courriel",
+    deleguer_tache: 'Je confie la tâche',
+  };
   for (let turn = 0; turn < 6; turn++) {
+    step('reflexion', turn === 0 ? 'Je réfléchis' : 'Je continue');
     let res;
     try {
       res = await anthropic.messages.create({ ...base, messages });
@@ -212,8 +259,10 @@ async function ask({ message, agent = 'jarvis', history = [] }) {
     }
     const results = [];
     for (const call of calls) {
+      step('outil', LIBELLES[call.name] || call.name);
       const out = await runTool(call.name, call.input || {});
       if (out.action) actions.push(out.action);
+      if (out.action) step('fait', out.text);
       results.push({ type: 'tool_result', tool_use_id: call.id, content: out.text });
     }
     messages.push({ role: 'user', content: results });   // tous les résultats dans un seul message
@@ -221,4 +270,4 @@ async function ask({ message, agent = 'jarvis', history = [] }) {
   return { reply: "Je n'ai pas réussi à terminer cette demande.", actions };
 }
 
-export { ask, localAnswer, TOOLS, runTool, systemFor, hasKey, MODEL };
+export { ask, localAnswer, TOOLS, runTool, systemFor, hasKey, MODEL, resetClient, verifierCle };

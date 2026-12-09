@@ -5,6 +5,7 @@ services:
     name: jarvis
     runtime: node
     rootDir: jarvis-mobile
+    branch: claude/arguspro-access-check-2mjm80
     plan: starter            # un disque persistant exige au moins ce niveau
     buildCommand: npm ci
     startCommand: npm start
@@ -18,23 +19,11 @@ services:
         value: /var/data
       - key: JARVIS_TIMEZONE
         value: Europe/Paris
+      - key: JARVIS_MODEL
+        value: claude-opus-5-5
       - key: JARVIS_ACCESS_CODE
         sync: false
       - key: JARVIS_CALENDAR_KEY
         sync: false
       - key: ANTHROPIC_API_KEY
-        sync: false
-      - key: JARVIS_MODEL
-        value: claude-opus-5-5
-      - key: SMTP_HOST
-        sync: false
-      - key: SMTP_PORT
-        value: "465"
-      - key: SMTP_USER
-        sync: false
-      - key: SMTP_PASS
-        sync: false
-      - key: MAIL_FROM
-        sync: false
-      - key: MAIL_DEFAULT_TO
         sync: false

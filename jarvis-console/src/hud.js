@@ -6,7 +6,7 @@ import { CORE_POS, jarvis } from './core.js';
 import { agentsById } from './agents.js';
 import { focusAgent } from './camera.js';
 import { api, applyAgentPatch } from './sim.js';
-import { getPrompts, setPrompt, promptLabel, setLLM, getLLM, MODELS, resetPrompts, setServer, getServer, fetchAgenda } from './brain.js';
+import { getPrompts, setPrompt, promptLabel, setLLM, getLLM, MODELS, resetPrompts, setServer, getServer, fetchAgenda, fetchEtat } from './brain.js';
 import * as voice from './voice.js';
 
 /* ------------------------------------------------------------------ HUD : lecture holographique, sans cadre */
@@ -78,12 +78,38 @@ function renderAgenda() {
   });
   $('agenda-summary').textContent = `${events.length}`;
 }
-/* L'agenda vient du serveur : on le rafraîchit doucement, et seulement s'il est relié. */
+/* Le serveur est la mémoire commune : la console s'y accorde régulièrement, pour que
+   ce qui a été dit au téléphone apparaisse ici. */
+let derniereRevision = -1;
 async function refreshAgenda() {
   if (!getServer().configured) return;
-  try { const events = await fetchAgenda(); if (events) { data.agenda = events; renderAgenda(); } } catch (_) {}
+  try {
+    const etat = await fetchEtat();
+    if (!etat) return;
+    if (etat.agenda) { data.agenda = etat.agenda; renderAgenda(); }
+    if (etat.revision === derniereRevision) return;
+    derniereRevision = etat.revision;
+    appliquerEtat(etat);
+  } catch (_) {}
 }
-setInterval(refreshAgenda, 60000);
+function appliquerEtat(etat) {
+  let change = false;
+  Object.entries(etat.agents || {}).forEach(([id, info]) => {
+    const local = agentById(id);
+    if (!local) return;
+    if (local.state !== info.state || (info.task && local.task !== info.task)) {
+      applyAgentPatch(id, { state: info.state, task: info.task || local.task });
+      change = true;
+    }
+  });
+  (etat.log || []).slice(-6).forEach((l) => {
+    const deja = data.log.some((x) => x.text === l.text);
+    if (!deja) { data.log.push({ agent: l.agent, text: l.text, time: new Date(l.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) }); change = true; }
+  });
+  if (data.log.length > 200) data.log.splice(0, data.log.length - 200);
+  if (change) { renderLog(); renderAgentsBar(); }
+}
+setInterval(refreshAgenda, 15000);
 
 function renderMemory() { const ul = $('memory-list'); ul.innerHTML = ''; data.memory.forEach((m) => { const li = document.createElement('li'); li.textContent = m; ul.appendChild(li); }); $('memory-summary').textContent = `${data.memory.length} éléments`; }
 function showAgentDetail(a) {
@@ -267,4 +293,4 @@ function positionCommand() {
   const ay = below ? y + 54 : Math.min(window.innerHeight - 80, p.y + r + 26); el.answer.style.transform = `translate(${Math.max(240, Math.min(panelLeft - 200, below ? x + 165 : p.x))}px, ${ay}px) translateX(-50%)`;
 }
 
-export { hud, el, ECO_CLASS, STATE_LABEL, openPanel, renderJarvisPanel, autoGrow, renderMission, renderPipeline, renderCosts, renderUsage, renderPreview, renderDelivery, renderValidation, renderLog, renderAlerts, renderMemory, renderAgenda, refreshAgenda, showAgentDetail, renderAgentsBar, closeAgentsDrop, renderAll, callouts, setFocusLabel, projectToScreen, updateLabels, uiState, openCommand, closeCommand, showAnswer, speakText, positionCommand, sendCommand, renderChat };
+export { hud, el, ECO_CLASS, STATE_LABEL, openPanel, renderJarvisPanel, autoGrow, renderMission, renderPipeline, renderCosts, renderUsage, renderPreview, renderDelivery, renderValidation, renderLog, renderAlerts, renderMemory, renderAgenda, refreshAgenda, appliquerEtat, showAgentDetail, renderAgentsBar, closeAgentsDrop, renderAll, callouts, setFocusLabel, projectToScreen, updateLabels, uiState, openCommand, closeCommand, showAnswer, speakText, positionCommand, sendCommand, renderChat };

@@ -1714,12 +1714,38 @@ function renderAgenda() {
   });
   $('agenda-summary').textContent = `${events.length}`;
 }
-/* L'agenda vient du serveur : on le rafraîchit doucement, et seulement s'il est relié. */
+/* Le serveur est la mémoire commune : la console s'y accorde régulièrement, pour que
+   ce qui a été dit au téléphone apparaisse ici. */
+let derniereRevision = -1;
 async function refreshAgenda() {
   if (!getServer().configured) return;
-  try { const events = await fetchAgenda(); if (events) { data.agenda = events; renderAgenda(); } } catch (_) {}
+  try {
+    const etat = await fetchEtat();
+    if (!etat) return;
+    if (etat.agenda) { data.agenda = etat.agenda; renderAgenda(); }
+    if (etat.revision === derniereRevision) return;
+    derniereRevision = etat.revision;
+    appliquerEtat(etat);
+  } catch (_) {}
 }
-setInterval(refreshAgenda, 60000);
+function appliquerEtat(etat) {
+  let change = false;
+  Object.entries(etat.agents || {}).forEach(([id, info]) => {
+    const local = agentById(id);
+    if (!local) return;
+    if (local.state !== info.state || (info.task && local.task !== info.task)) {
+      applyAgentPatch(id, { state: info.state, task: info.task || local.task });
+      change = true;
+    }
+  });
+  (etat.log || []).slice(-6).forEach((l) => {
+    const deja = data.log.some((x) => x.text === l.text);
+    if (!deja) { data.log.push({ agent: l.agent, text: l.text, time: new Date(l.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) }); change = true; }
+  });
+  if (data.log.length > 200) data.log.splice(0, data.log.length - 200);
+  if (change) { renderLog(); renderAgentsBar(); }
+}
+setInterval(refreshAgenda, 15000);
 
 function renderMemory() { const ul = $('memory-list'); ul.innerHTML = ''; data.memory.forEach((m) => { const li = document.createElement('li'); li.textContent = m; ul.appendChild(li); }); $('memory-summary').textContent = `${data.memory.length} éléments`; }
 function showAgentDetail(a) {
@@ -2109,6 +2135,15 @@ async function askServer(text) {
   });
   if (!res.ok) throw new Error(res.status === 401 ? 'Code du serveur refusé' : `Serveur : ${res.status}`);
   return res.json();
+}
+/* État partagé : ce que le téléphone a décidé, la console l'applique. */
+async function fetchEtat() {
+  if (!remote.url) return null;
+  const res = await fetch(`${remote.url}/api/etat`, { headers: remote.code ? { 'X-Jarvis-Code': remote.code } : {} });
+  if (!res.ok) return null;
+  const out = await res.json();
+  if (out.fuseau) { remote.timeZone = out.fuseau; data.agendaTimeZone = out.fuseau; }
+  return out;
 }
 async function fetchAgenda() {
   if (!remote.url) return null;

@@ -6,9 +6,11 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import * as agenda from './agenda.js';
-import { ask, hasKey, MODEL } from './brain.js';
+import { ask, hasKey, MODEL, resetClient, verifierCle } from './brain.js';
+import { enregistrer } from './secrets.js';
 import { sendMail, mailConfigured } from './mail.js';
 import { AGENTS, ECOSYSTEMS } from './agents.js';
+import * as etat from './etat.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(HERE, '..', 'public');
@@ -67,7 +69,7 @@ const server = http.createServer(async (req, res) => {
       if (CAL_KEY && url.searchParams.get('key') !== CAL_KEY) return send(res, 403, 'Clé de calendrier invalide', { 'Content-Type': 'text/plain; charset=utf-8' });
       return send(res, 200, agenda.toICS({ name: 'Jarvis', timeZone: TZ }), { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'inline; filename="jarvis.ics"' });
     }
-    if (p === '/api/sante') return send(res, 200, { ok: true, claude: hasKey(), modele: hasKey() ? MODEL : 'local', mail: mailConfigured(), fuseau: TZ, evenements: agenda.state.events.length });
+    if (p === '/api/sante') return send(res, 200, { ok: true, claude: hasKey(), modele: hasKey() ? MODEL : 'local', mail: mailConfigured(), fuseau: TZ, evenements: agenda.state.events.length, actifs: etat.workingCount(), revision: etat.snapshot(0).revision });
 
     /* ---- ouverture de session */
     if (p === '/api/session' && req.method === 'POST') {
@@ -91,6 +93,20 @@ const server = http.createServer(async (req, res) => {
     /* ---- à partir d'ici, tout exige le code */
     if (!authorized(req)) return send(res, 401, { erreur: 'Code requis' });
 
+    /* La clé arrive depuis les réglages de l'application : on la vérifie, puis on la garde
+       sur le serveur. Elle n'est jamais renvoyée. */
+    if (p === '/api/cle' && req.method === 'POST') {
+      const body = await readBody(req);
+      const cle = String(body.cle || '').trim();
+      if (!cle) { enregistrer('ANTHROPIC_API_KEY', ''); resetClient(); return send(res, 200, { claude: false }); }
+      try { await verifierCle(cle); } catch (e) {
+        const statut = e && e.status;
+        return send(res, 400, { erreur: statut === 401 ? 'Clé refusée par Anthropic' : `Vérification impossible : ${e.message || statut}` });
+      }
+      enregistrer('ANTHROPIC_API_KEY', cle); resetClient();
+      return send(res, 200, { claude: true, modele: MODEL });
+    }
+
     if (p === '/api/agents') return send(res, 200, { agents: AGENTS.map(({ id, name, role, eco, leader }) => ({ id, name, role, eco, leader: !!leader })), ecosystemes: ECOSYSTEMS });
 
     /* L'adresse du calendrier porte sa propre clé : elle n'est donnée qu'à un client déjà authentifié. */
@@ -101,10 +117,41 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { url: href, webcal: href.replace(/^https?:/, 'webcal:') });
     }
 
+    /* Mémoire commune : la console 3D s'y accorde, et ce qui est dit au téléphone s'y retrouve. */
+    if (p === '/api/etat') {
+      if (req.method === 'GET') {
+        const snap = etat.snapshot(Number(url.searchParams.get('journal') || 25));
+        return send(res, 200, { ...snap, agenda: agenda.upcoming(12), fuseau: TZ });
+      }
+      if (req.method === 'POST') {
+        const body = await readBody(req);
+        if (body.agent) etat.setAgent(body.agent, { state: body.state, task: body.task });
+        if (body.log) etat.addLog(body.agent || null, body.log, body.source || 'console');
+        if (body.mission) etat.setMission(body.mission);
+        return send(res, 200, etat.snapshot(5));
+      }
+    }
+
     if (p === '/api/chat' && req.method === 'POST') {
       const body = await readBody(req);
-      const out = await ask({ message: body.message, agent: body.agent || 'jarvis', history: Array.isArray(body.history) ? body.history : [] });
-      return send(res, 200, { ...out, agenda: agenda.upcoming(10) });
+      const commun = { message: body.message, agent: body.agent || 'jarvis', history: Array.isArray(body.history) ? body.history : [] };
+
+      /* En flux : l'interface montre ce que Jarvis est en train de faire, sans attendre la fin. */
+      if (body.flux) {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no', ...CORS });
+        const envoyer = (o) => { try { res.write(`data: ${JSON.stringify(o)}\n\n`); } catch (_) {} };
+        const battement = setInterval(() => { try { res.write(': .\n\n'); } catch (_) {} }, 15000);
+        try {
+          const out = await ask({ ...commun, onStep: (e) => envoyer({ etape: e }) });
+          envoyer({ fin: { ...out, agenda: agenda.upcoming(10), etat: etat.snapshot(10) } });
+        } catch (e) {
+          envoyer({ erreur: e.message || 'Erreur' });
+        } finally { clearInterval(battement); res.end(); }
+        return;
+      }
+
+      const out = await ask(commun);
+      return send(res, 200, { ...out, agenda: agenda.upcoming(10), etat: etat.snapshot(10) });
     }
 
     if (p === '/api/agenda') {
@@ -149,7 +196,7 @@ if (process.argv[1] && process.argv[1].endsWith('server.js')) {
     console.log(`  Calendrier : /calendar.ics${CAL_KEY ? '?key=' + CAL_KEY : ''}`);
     if (!ACCESS_CODE) console.log('  Attention : aucun code d\'accès, le serveur est ouvert.');
   });
-  const bye = () => { agenda.saveNow(); process.exit(0); };
+  const bye = () => { agenda.saveNow(); etat.saveNow(); process.exit(0); };
   process.on('SIGINT', bye); process.on('SIGTERM', bye);
 }
 export { server };
