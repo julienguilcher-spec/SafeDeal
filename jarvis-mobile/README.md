@@ -1,5 +1,17 @@
 # Jarvis mobile
 
+**En service : https://jarvis-sxb2.onrender.com**
+Code d'accès dans les variables du service Render (`JARVIS_ACCESS_CODE`).
+Hébergé sur Render, région Francfort, plan payant avec disque persistant : les rendez-vous
+survivent aux redémarrages et aux mises à jour. Chaque envoi de code sur la branche
+`claude/arguspro-access-check-2mjm80` déclenche un redéploiement automatique.
+
+| Adresse | Ce qu'on y trouve |
+|---|---|
+| `/` | l'application du téléphone |
+| `/console` | la console 3D |
+| `/calendar.ics?key=…` | le flux pour l'application Calendrier |
+
 Parler à Jarvis et à ses agents depuis le téléphone, tenir un agenda, envoyer un message.
 Un petit serveur Node sert une page installable sur l'écran d'accueil de l'iPhone. Le serveur détient
 la clé API, les accès au courriel et l'agenda : rien de sensible ne descend sur le téléphone.
