@@ -30,7 +30,24 @@ npm start
 
 Le serveur affiche son adresse. Ouvre-la dans un navigateur, entre le code d'accès.
 
-## Essayer tout de suite depuis le Mac
+## Le plus simple : double-cliquer
+
+Dans le Finder, double-clique **`demarrer-jarvis.command`**. Il fait tout :
+il installe ce qu'il faut, crée un code d'accès, démarre Jarvis, ouvre un accès depuis
+l'extérieur et affiche un carré à scanner avec l'appareil photo de l'iPhone.
+
+La première fois, macOS refuse d'ouvrir un fichier venu d'internet : **clic droit sur le fichier,
+puis « Ouvrir »**, et « Ouvrir » encore dans la fenêtre d'avertissement. Les fois suivantes, un double-clic suffit.
+
+Jarvis tourne tant que la fenêtre reste ouverte. La fermer arrête tout.
+
+Si Node.js n'est pas installé, le script ouvre la page de téléchargement et s'arrête : installe la version
+« LTS », puis relance le fichier.
+
+Pour obtenir l'adresse publique, le script télécharge `cloudflared`, le programme officiel de Cloudflare,
+depuis ses pages de publication sur GitHub. Sans lui, Jarvis ne serait joignable que depuis le Mac.
+
+## En commandes, si tu préfères
 
 Deux minutes, sans compte ni déploiement :
 

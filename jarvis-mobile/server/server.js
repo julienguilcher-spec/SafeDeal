@@ -1,4 +1,5 @@
 // Serveur Jarvis : page mobile, conversation, agenda et flux calendrier.
+import './env.js';          // doit rester en premier : les autres modules lisent process.env au chargement
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
