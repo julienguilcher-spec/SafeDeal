@@ -1,5 +1,5 @@
 // Travaux réguliers : brief du matin, sauvegarde, repérage des relances,
-// et journal de presse de 15h.
+// journal de presse de 15h et point du lundi.
 // Tout est du formatage et ne consomme aucun jeton, à une exception près :
 // le journal de 15h fait appel à Claude pour rédiger, soit quelques centimes
 // par jour. Il se coupe avec JARVIS_JOURNAL=off.
@@ -12,6 +12,7 @@ import { sendMail, mailConfigured } from './mail.js';
 import * as notifications from './notifications.js';
 import * as courrier from './courrier.js';
 import * as journal from './journal.js';
+import * as semaine from './semaine.js';
 import { ask } from './brain.js';
 
 const DATA_DIR = process.env.JARVIS_DATA_DIR || path.join(process.cwd(), 'data');
@@ -178,6 +179,9 @@ async function tick(now = new Date()) {
      s'il doit partir, et il ne part qu'une fois par jour. */
   try { const r = await journal.tick(now); if (r) faits.push(`journal ${r.envoye ? `envoyé (${r.total} dépêches)` : r.raison}`); }
   catch (e) { console.error('journal : échec', e.message); }
+  /* Le point du lundi tient lui aussi son marqueur, à la semaine ISO. */
+  try { const r = await semaine.tick(now); if (r) faits.push(`point du lundi ${r.envoye ? 'envoyé' : r.raison}`); }
+  catch (e) { console.error('point du lundi : échec', e.message); }
   return faits;
 }
 
