@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JARVIS Console Écosystème</title>
+<meta name="theme-color" content="#000000">
+<meta name="description" content="Console 3D de pilotage des écosystèmes d'agents JARVIS : Studio Shopify, KCL et Rédacteur.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@200;300;400;500&display=swap" rel="stylesheet">
+
+
+</head>
+<body>
+<div id="boot-veil"><div class="loader"><span class="lbl" id="loader-text">Initialisation</span><i></i></div></div>
+<div id="fallback"><div><p id="fallback-text"></p><p class="acts"><button id="fallback-retry">Réessayer</button><button id="fallback-webgl">Mode compatibilité</button></p></div></div>
+<div id="hud" aria-live="polite">
+  <svg id="leaders" aria-hidden="true"></svg>
+  <div id="labels"></div>
+
+  <header id="topbar">
+    <div id="title"><span id="title-main">JARVIS</span><span class="sep"></span><span class="sub" id="title-sub">Console écosystème</span></div>
+    <div id="clock"><span id="date"></span><span id="time"></span></div>
+    <div id="connection"><span id="fps"></span><span id="status-dot"></span><span id="status-text">En ligne</span></div>
+  </header>
+
+  <div id="agentsbar">
+    <button id="agents-toggle" aria-expanded="false" aria-controls="agents-drop">
+      <span class="dots"><i></i><i></i><i></i></span>
+      <span id="agents-count">0</span><span class="lbl" id="agents-count-label">agents actifs</span>
+    </button>
+    <div id="agents-drop">
+      <ul id="agents-list"></ul>
+      <label class="toggle"><input type="checkbox" id="agents-all"><span class="lbl">Tous les agents</span></label>
+    </div>
+  </div>
+
+  <aside id="panels">
+    <section class="panel open" id="panel-mission" data-panel="mission">
+      <button class="panel-head"><span class="panel-title">Mission en cours</span><span class="panel-summary" id="mission-summary"></span></button>
+      <div class="panel-body"><div><div class="panel-inner">
+        <div class="row block"><span class="k">Projet</span><span class="v" id="mission-project"></span></div>
+        <div class="row"><span class="k">Progression</span><span class="v" id="mission-progress"></span></div>
+        <div class="gauge"><i id="mission-gauge"></i></div>
+        <div class="row"><span class="k">Écoulé</span><span class="v" id="mission-elapsed"></span></div>
+        <div class="row"><span class="k">Restant</span><span class="v" id="mission-remaining"></span></div>
+        <div class="row"><span class="k">Agent actif</span><span class="v accent" id="mission-agent"></span></div>
+        <div class="row block"><span class="k">Étape</span><span class="v" id="mission-step"></span></div>
+      </div></div></div>
+    </section>
+    <section class="panel" id="panel-pipeline" data-panel="pipeline">
+      <button class="panel-head"><span class="panel-title">Pipeline</span><span class="panel-summary" id="pipeline-summary"></span></button>
+      <div class="panel-body"><div><div class="panel-inner"><ol id="pipeline-list"></ol></div></div></div>
+    </section>
+    <section class="panel" id="panel-agent" data-panel="agent">
+      <button class="panel-head"><span class="panel-title">Détail de l'agent</span><span class="panel-summary" id="agent-summary"></span></button>
+      <div class="panel-body"><div><div class="panel-inner">
+        <div class="row"><span class="k">Agent</span><span class="v" id="agent-name"></span></div>
+        <div class="row"><span class="k">Rôle</span><span class="v" id="agent-role"></span></div>
+        <div class="row"><span class="k">Écosystème</span><span class="v" id="agent-eco"></span></div>
+        <div class="row"><span class="k">État</span><span class="state" id="agent-state"></span></div>
+        <div class="row block"><span class="k">Tâche</span><span class="v" id="agent-task"></span></div>
+        <div class="row block"><span class="k">Actions</span><ul id="agent-actions" class="list"></ul></div>
+        <div class="row"><span class="k">Coût</span><span class="v" id="agent-cost"></span></div>
+        <div class="row block"><span class="k" id="agent-prompt-label">Prompt général</span><textarea id="agent-prompt" rows="3" spellcheck="false" placeholder="Rôle, consignes et manière de déléguer…"></textarea><span class="acts"><button class="ok" id="agent-prompt-save">Enregistrer</button><span class="hint" id="agent-prompt-state"></span></span></div>
+      </div></div></div>
+    </section>
+    <section class="panel" id="panel-costs" data-panel="costs">
+      <button class="panel-head"><span class="panel-title">Coûts</span><span class="panel-summary" id="costs-summary"></span></button>
+      <div class="panel-body"><div><div class="panel-inner">
+        <div class="row"><span class="k">Coût</span><span class="v" id="costs-total"></span></div>
+        <div class="row"><span class="k">Plafond par site</span><span class="v" id="costs-cap"></span></div>
+        <div class="row"><span class="k">Budget mensuel</span><span class="v" id="costs-budget"></span></div>
+        <div class="gauge"><i id="costs-gauge"></i></div>
+        <div class="row block"><span class="k">Par agent</span><ul id="costs-agents" class="list"></ul></div>
+      </div></div></div>
+    </section>
+    <section class="panel" id="panel-usage" data-panel="usage">
+      <button class="panel-head"><span class="panel-title">Consommation</span><span class="panel-summary" id="usage-summary"></span></button>
+      <div class="panel-body"><div><div class="panel-inner">
+        <div class="row"><span class="k">Tokens entrée</span><span class="v" id="usage-input"></span></div>
+        <div class="row"><span class="k">Tokens sortie</span><span class="v" id="usage-output"></span></div>
+        <div class="row"><span class="k">Sessions</span><span class="v" id="usage-sessions"></span></div>
+        <div class="row"><span class="k">Appels d'outils</span><span class="v" id="usage-tools"></span></div>
+      </div></div></div>
+    </section>
+    <section class="panel" id="panel-preview" data-panel="preview">
+      <button class="panel-head"><span class="panel-title">Aperçu</span><span class="panel-summary" id="preview-summary"></span></button>
+      <div class="panel-body"><div><div class="panel-inner">
+        <div class="row"><span class="k">Statut</span><span class="v" id="preview-status"></span></div>
+        <div class="row block"><span class="k">Adresse</span><span class="v" id="preview-url"></span></div>
+        <div class="row"><span class="k">Mise à jour</span><span class="v" id="preview-updated"></span></div>
+      </div></div></div>
+    </section>
+    <section class="panel" id="panel-delivery" data-panel="delivery">
+      <button class="panel-head"><span class="panel-title">Livraison</span><span class="panel-summary" id="delivery-summary"></span></button>
+      <div class="panel-body"><div><div class="panel-inner">
+        <div class="row"><span class="k">Échéance</span><span class="v" id="delivery-date"></span></div>
+        <div class="row"><span class="k">Statut</span><span class="v" id="delivery-status"></span></div>
+        <div class="row block"><span class="k">Contenu</span><ul id="delivery-items" class="list"></ul></div>
+      </div></div></div>
+    </section>
+    <section class="panel" id="panel-validation" data-panel="validation">
+      <button class="panel-head"><span class="panel-title">Validation requise</span><span class="panel-summary" id="validation-summary"></span></button>
+      <div class="panel-body"><div><div class="panel-inner"><ul id="validation-list" class="list"></ul></div></div></div>
+    </section>
+    <section class="panel" id="panel-live" data-panel="live">
+      <button class="panel-head"><span class="panel-title">Flux en direct</span><span class="panel-summary" id="live-summary"></span></button>
+      <div class="panel-body"><div><div class="panel-inner"><ul id="live-list" class="log"></ul></div></div></div>
+    </section>
+    <section class="panel" id="panel-alerts" data-panel="alerts">
+      <button class="panel-head"><span class="panel-title">Alertes</span><span class="panel-summary" id="alerts-summary"></span></button>
+      <div class="panel-body"><div><div class="panel-inner"><ul id="alerts-list" class="list"></ul></div></div></div>
+    </section>
+    <section class="panel" id="panel-memory" data-panel="memory">
+      <button class="panel-head"><span class="panel-title">Mémoire</span><span class="panel-summary" id="memory-summary"></span></button>
+      <div class="panel-body"><div><div class="panel-inner"><ul id="memory-list" class="list"></ul></div></div></div>
+    </section>
+    <section class="panel" id="panel-agenda" data-panel="agenda">
+      <button class="panel-head"><span class="panel-title">Agenda</span><span class="panel-summary" id="agenda-summary"></span></button>
+      <div class="panel-body"><div><div class="panel-inner"><ul id="agenda-list" class="list"></ul></div></div></div>
+    </section>
+    <section class="panel" id="panel-deals" data-panel="deals">
+      <button class="panel-head"><span class="panel-title">Deals</span><span class="panel-summary" id="deals-summary"></span></button>
+      <div class="panel-body"><div><div class="panel-inner">
+        <div class="deals-chiffres"><div><b id="deals-enjeu">—</b><i>en jeu</i></div><div><b id="deals-signe">—</b><i>signé</i></div></div>
+        <ul id="deals-list" class="list"></ul>
+      </div></div></div>
+    </section>
+    <section class="panel" id="panel-jarvis" data-panel="jarvis">
+      <button class="panel-head"><span class="panel-title">Jarvis</span><span class="panel-summary" id="jarvis-summary"></span></button>
+      <div class="panel-body"><div><div class="panel-inner">
+        <div class="row block"><span class="k">Prompt général</span><textarea id="jarvis-prompt" rows="4" spellcheck="false"></textarea><span class="acts"><button class="ok" id="jarvis-prompt-save">Enregistrer</button><button id="jarvis-prompt-reset">Prompts par défaut</button><span class="hint" id="jarvis-prompt-state"></span></span></div>
+        <div class="row block"><span class="k">Serveur Jarvis</span><input id="srv-url" type="url" autocomplete="off" placeholder="https://jarvis.exemple.com"><span class="hint">Avec un serveur, la clé reste chez lui et l'agenda est partagé avec le téléphone.</span></div>
+        <div class="row block"><span class="k">Code du serveur</span><span class="inline"><input id="srv-code" type="password" autocomplete="off" placeholder="Code d'accès"><button class="ok" id="srv-save">Relier</button></span></div>
+        <div class="row"><span class="k">Modèle</span><select id="llm-model"></select></div>
+        <div class="row block"><span class="k">Clé API Anthropic</span><span class="inline"><input id="llm-key" type="password" autocomplete="off" placeholder="sk-ant-…"><button class="ok" id="llm-connect">Connecter</button></span></div>
+        <div class="row block"><span class="hint" id="llm-status"></span></div>
+      </div></div></div>
+    </section>
+  </aside>
+
+  <div id="command">
+    <input id="command-input" type="text" placeholder="Parle à Jarvis" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="send">
+    <button id="mic" aria-label="Dicter" title="Dicter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    <button id="send" aria-label="Envoyer" title="Envoyer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
+  </div>
+  <div id="answer" aria-live="polite"></div>
+</div>
+<script>
+/* garde-fou de chargement : fonctionne même si les modules ne se chargent pas */
+(function () {
+  var ready = false; window.addEventListener('jarvis-ready', function () { ready = true; });
+  function fail(msg) { if (ready) return; var f = document.getElementById('fallback'); document.getElementById('fallback-text').textContent = msg; f.classList.add('show'); document.getElementById('boot-veil').classList.add('off'); }
+  window.addEventListener('error', function (e) { if (e && e.target && e.target.tagName === 'SCRIPT') fail("Un module n'a pas pu être chargé (réseau ou CDN). Vérifie la connexion, puis réessaie."); }, true);
+  setTimeout(function () { if (!window.__jarvisDebug) fail('Le chargement prend trop de temps. Réessaie, ou passe en mode compatibilité.'); }, 45000);
+  document.getElementById('fallback-retry').addEventListener('click', function () { location.reload(); });
+  document.getElementById('fallback-webgl').addEventListener('click', function () { try { sessionStorage.setItem('jarvis.backend', 'webgl'); } catch (_) {} location.reload(); });
+})();
+</script>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

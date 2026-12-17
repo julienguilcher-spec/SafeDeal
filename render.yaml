@@ -1,0 +1,30 @@
+# Déploiement Render : « New », « Blueprint », puis choisir ce dépôt.
+# Les variables marquées sync: false sont demandées au moment du déploiement.
+services:
+  - type: web
+    name: jarvis
+    runtime: node
+    rootDir: jarvis-mobile
+    branch: claude/arguspro-access-check-2mjm80
+    plan: starter            # un disque persistant exige au moins ce niveau
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/sante
+    # La console 3D est servie par le même service, sur /console
+    disk:
+      name: jarvis-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: JARVIS_DATA_DIR
+        value: /var/data
+      - key: JARVIS_TIMEZONE
+        value: Europe/Paris
+      - key: JARVIS_MODEL
+        value: claude-haiku-5-5
+      - key: JARVIS_ACCESS_CODE
+        sync: false
+      - key: JARVIS_CALENDAR_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
