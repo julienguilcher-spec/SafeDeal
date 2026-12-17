@@ -1,5 +1,8 @@
-// Travaux réguliers : brief du matin, sauvegarde, repérage des relances.
-// Rien ici n'appelle Claude : tout est du formatage, donc aucun jeton consommé.
+// Travaux réguliers : brief du matin, sauvegarde, repérage des relances,
+// et journal de presse de 15h.
+// Tout est du formatage et ne consomme aucun jeton, à une exception près :
+// le journal de 15h fait appel à Claude pour rédiger, soit quelques centimes
+// par jour. Il se coupe avec JARVIS_JOURNAL=off.
 import fs from 'node:fs';
 import path from 'node:path';
 import * as agenda from './agenda.js';
@@ -8,6 +11,7 @@ import * as etat from './etat.js';
 import { sendMail, mailConfigured } from './mail.js';
 import * as notifications from './notifications.js';
 import * as courrier from './courrier.js';
+import * as journal from './journal.js';
 import { ask } from './brain.js';
 
 const DATA_DIR = process.env.JARVIS_DATA_DIR || path.join(process.cwd(), 'data');
@@ -170,6 +174,10 @@ async function tick(now = new Date()) {
     try { const r = await envoyerSauvegarde(now); faits.push(`sauvegarde ${r.envoye ? 'envoyée' : r.raison}`); }
     catch (e) { console.error('sauvegarde : échec', e.message); }
   }
+  /* Le journal tient son propre marqueur et sa propre heure : il sait seul
+     s'il doit partir, et il ne part qu'une fois par jour. */
+  try { const r = await journal.tick(now); if (r) faits.push(`journal ${r.envoye ? `envoyé (${r.total} dépêches)` : r.raison}`); }
+  catch (e) { console.error('journal : échec', e.message); }
   return faits;
 }
 
